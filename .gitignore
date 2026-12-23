@@ -1,0 +1,15 @@
+# Secrets and local state
+.env
+*.pem
+*.key
+kubeconfig*
+vault-init*.json
+
+# Terraform (state can contain secrets)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Helm
+charts/*.tgz
