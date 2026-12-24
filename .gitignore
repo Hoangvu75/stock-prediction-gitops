@@ -13,3 +13,6 @@ vault-init*.json
 
 # Helm
 charts/*.tgz
+
+# Helm downloads the charts named in Chart.lock
+platform/*/charts/

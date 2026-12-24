@@ -1,0 +1,7 @@
+apiVersion: v2
+name: cilium-platform
+version: 0.0.0
+dependencies:
+  - name: cilium
+    version: 1.20.6
+    repository: oci://quay.io/cilium/charts
