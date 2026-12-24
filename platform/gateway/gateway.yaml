@@ -1,0 +1,14 @@
+# One Gateway for everything: in host network mode every Gateway needs ports of its own.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: gateway
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8080 # port 80 of localhost, see bootstrap/kind.yaml
+      allowedRoutes:
+        namespaces: {from: All}

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: argocd-platform
+version: 0.0.0
+dependencies:
+  - name: argo-cd
+    version: 10.20.14
+    repository: oci://ghcr.io/argoproj/argo-helm

@@ -1,0 +1,24 @@
+cilium:
+  kubeProxyReplacement: true
+  # Without kube-proxy the address of the API server has to be given: Cilium is what makes the
+  # usual service address work.
+  k8sServiceHost: stock-prediction-control-plane
+  k8sServicePort: 6443
+  ipam:
+    mode: kubernetes
+  operator:
+    replicas: 1 # one node
+
+  gatewayAPI:
+    enabled: true
+    gatewayClass:
+      create: "true" # "auto" depends on the cluster, which `helm template` cannot see
+    # kind has no load balancer, so the Gateway listens on the node itself
+    hostNetwork:
+      enabled: true
+
+  hubble:
+    tls:
+      auto:
+        # The default makes a new certificate at every rendering, so Argo CD would never be in sync
+        method: cronJob
