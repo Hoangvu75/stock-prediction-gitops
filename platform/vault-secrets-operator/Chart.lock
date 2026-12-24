@@ -1,0 +1,6 @@
+dependencies:
+- name: vault-secrets-operator
+  repository: https://helm.releases.hashicorp.com
+  version: 1.6.2
+digest: sha256:0f2d015e58f418fb9e2ebb38bb63ad5d6c131f7eff33e7613bd53dafbc4361e7
+generated: "2026-12-24T23:18:07.153730063+07:00"

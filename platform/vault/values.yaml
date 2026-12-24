@@ -1,0 +1,40 @@
+vault:
+  global:
+    tlsDisable: false
+  # Secrets reach the pods through the Vault Secrets Operator instead
+  injector:
+    enabled: false
+  server:
+    extraEnvironmentVars:
+      VAULT_CACERT: /vault/tls/ca.crt
+    volumes:
+      - name: tls
+        secret:
+          secretName: vault-tls
+    volumeMounts:
+      - name: tls
+        mountPath: /vault/tls
+        readOnly: true
+    dataStorage:
+      size: 1Gi
+    ha:
+      enabled: true
+      replicas: 1 # one node; more replicas would share its fate
+      disruptionBudget:
+        enabled: false
+      raft:
+        enabled: true
+        config: |
+          ui = true
+          # Raft maps its database into memory, which mlock would pin there completely
+          disable_mlock = true
+          listener "tcp" {
+            address = "[::]:8200"
+            cluster_address = "[::]:8201"
+            tls_cert_file = "/vault/tls/tls.crt"
+            tls_key_file = "/vault/tls/tls.key"
+          }
+          storage "raft" {
+            path = "/vault/data"
+          }
+          service_registration "kubernetes" {}

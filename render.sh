@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Helm builds from an HTTPS repository only if it is on this list. Not on the list of the user.
+HELM_REPOSITORY_CONFIG=$(mktemp)
+export HELM_REPOSITORY_CONFIG
+trap 'rm -f "$HELM_REPOSITORY_CONFIG"' EXIT
+helm repo add hashicorp https://helm.releases.hashicorp.com >&2
+
 for directory in bootstrap/applications platform/*/; do
   directory=${directory%/}
   echo "---"
