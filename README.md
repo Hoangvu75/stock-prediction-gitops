@@ -12,8 +12,11 @@ nobody applies manifests by hand.
 | Path | Contents |
 |---|---|
 | `bootstrap/` | Script that creates the kind cluster, installs Cilium, then Argo CD |
-| `platform/` | Shared services: cert-manager, Vault, CloudNativePG, SeaweedFS, MLflow, monitoring |
+| `platform/` | Shared services: cert-manager, Vault, CloudNativePG, MLflow, monitoring |
 | `apps/` | The application and its models, with `staging` and `prod` overlays |
+
+Object storage is not in the cluster: it is Cloudflare R2, managed in
+[stock-prediction-terraform](https://github.com/Hoangvu75/stock-prediction-terraform).
 
 ## Rules
 
