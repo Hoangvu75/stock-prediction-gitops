@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cluster=stock-prediction
-keys=${XDG_CONFIG_HOME:-$HOME/.config}/stock-prediction/vault-$cluster.txt
+config=${XDG_CONFIG_HOME:-$HOME/.config}/stock-prediction
+keys=$config/vault-$cluster.txt
 
 kubectl() { command kubectl --context "kind-$cluster" --namespace vault "$@"; }
 # Secrets go in through stdin, never as an argument, because every user can list those
@@ -41,3 +42,20 @@ echo "unsealed"
 
 from_keys "Initial Root Token" | in_vault sh -euc "$(<bootstrap/vault-configure.sh)"
 echo "configured"
+
+# Secrets for a new cluster: vault/<namespace>/<name>.json becomes secret/<namespace>/<name>. One that
+# is in Vault already stays, because it may be newer than the file.
+for file in "$config"/vault/*/*.json; do
+  [ -e "$file" ] || continue
+  path=${file#"$config/vault/"}
+  # shellcheck disable=SC2016 # expanded inside the pod
+  { from_keys "Initial Root Token"; cat "$file"; } | in_vault sh -euc '
+    read -r VAULT_TOKEN
+    export VAULT_TOKEN
+    if vault kv metadata get "secret/$0" >/dev/null 2>&1 </dev/null; then
+      echo "kept: secret/$0"
+    else
+      vault kv put -cas=0 "secret/$0" - >/dev/null
+      echo "written: secret/$0"
+    fi' "${path%.json}"
+done

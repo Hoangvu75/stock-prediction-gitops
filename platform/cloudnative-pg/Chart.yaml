@@ -1,0 +1,7 @@
+apiVersion: v2
+name: cloudnative-pg-platform
+version: 0.0.0
+dependencies:
+  - name: cloudnative-pg
+    version: 0.30.0
+    repository: oci://ghcr.io/cloudnative-pg/charts
