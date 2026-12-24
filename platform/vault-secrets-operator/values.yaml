@@ -1,0 +1,18 @@
+vault-secrets-operator:
+  defaultVaultConnection:
+    enabled: true
+    address: https://vault.vault.svc:8200
+    caCertSecret: vault-ca
+  # Used by every VaultStaticSecret that names no other. It logs in as the service account `vault` of
+  # the namespace that the secret is for, and Vault shows that namespace only its own secrets.
+  defaultAuthMethod:
+    enabled: true
+    allowedNamespaces: ["*"]
+    kubernetes:
+      role: namespace
+      serviceAccount: vault
+      tokenAudiences: [vault]
+  # Argo CD applies the definitions itself
+  hooks:
+    upgradeCRDs:
+      enabled: false

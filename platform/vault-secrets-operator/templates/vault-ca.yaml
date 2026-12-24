@@ -1,0 +1,15 @@
+# The operator reads the authority that signed Vault's certificate from a Secret in its own
+# namespace. cert-manager writes it next to every certificate as `ca.crt`; nothing uses this one.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vault-ca
+spec:
+  secretName: vault-ca
+  dnsNames: [vault-secrets-operator.vault-secrets-operator.svc]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal

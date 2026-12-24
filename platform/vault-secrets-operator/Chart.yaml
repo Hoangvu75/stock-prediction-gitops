@@ -1,0 +1,7 @@
+apiVersion: v2
+name: vault-secrets-operator-platform
+version: 0.0.0
+dependencies:
+  - name: vault-secrets-operator
+    version: 1.6.2
+    repository: https://helm.releases.hashicorp.com
