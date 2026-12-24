@@ -53,10 +53,10 @@ kind delete cluster --name stock-prediction
 ## Change something
 
 - **Upgrade a chart:** change the version in `platform/<component>/Chart.yaml`, then run
-  `helm dependency update platform/<component>`. Commit `Chart.lock` too.
+`helm dependency update platform/<component>`. Commit `Chart.lock` too.
 - **Add a component:** add `platform/<component>/`, and an Application in `bootstrap/applications/`.
 - **Reach a service from the browser:** add an HTTPRoute to the Gateway `public` in the namespace
-  `gateway`, with a hostname that ends in `.localhost`.
+`gateway`, with a hostname that ends in `.localhost`.
 
 Changes made with `kubectl` are undone by Argo CD within seconds.
 
@@ -66,6 +66,6 @@ Object storage is not in the cluster: it is Cloudflare R2, managed in
 ## Rules
 
 - **No secrets here**, not even encrypted ones. They live in Vault and reach the cluster through the
-  Vault Secrets Operator.
+Vault Secrets Operator.
 - **Models are released by pull request.** The training pipeline opens a PR that changes the model
-  version; reverting that commit rolls the model back.
+version; reverting that commit rolls the model back.
