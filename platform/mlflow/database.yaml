@@ -1,0 +1,23 @@
+# Runs, parameters, scores and the model registry. The operator writes the address and the password to
+# the Secret `mlflow-db-app`.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: mlflow-db
+  namespace: mlflow
+  annotations:
+    # Losing this file in Git must not delete the data
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  instances: 1 # one node; a replica would share its fate
+  enablePDB: false # with one instance it would only block a drain of the node
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202612210809-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
+  bootstrap:
+    initdb:
+      database: mlflow
+      owner: mlflow
+  storage:
+    size: 2Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
