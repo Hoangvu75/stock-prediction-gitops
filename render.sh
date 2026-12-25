@@ -8,6 +8,7 @@ HELM_REPOSITORY_CONFIG=$(mktemp)
 export HELM_REPOSITORY_CONFIG
 trap 'rm -f "$HELM_REPOSITORY_CONFIG"' EXIT
 helm repo add hashicorp https://helm.releases.hashicorp.com >&2
+helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/ >&2
 
 for directory in bootstrap/applications platform/*/; do
   directory=${directory%/}

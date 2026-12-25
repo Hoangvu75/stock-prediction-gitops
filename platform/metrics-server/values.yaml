@@ -1,0 +1,4 @@
+metrics-server:
+  args:
+    # The kubelet of a kind node signs its own certificate
+    - --kubelet-insecure-tls

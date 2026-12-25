@@ -5,11 +5,12 @@ Desired state of the Kubernetes cluster that runs
 nobody applies manifests by hand.
 
 > **Status:** Phase 2 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
-> (Vietnamese) has started. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup, and MLflow.
+> (Vietnamese) has started. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup,
+> MLflow, and monitoring.
 
 ## Create the cluster
 
-Requires Docker with 6 GB of memory, [kind](https://kind.sigs.k8s.io/) 0.33, [Helm](https://helm.sh/) 3 and
+Requires Docker with 8 GB of memory, [kind](https://kind.sigs.k8s.io/) 0.33, [Helm](https://helm.sh/) 3 and
 kubectl. Ports 80 and 443 of localhost must be free.
 
 ```sh
@@ -90,7 +91,8 @@ Create a second R2 token, for this bucket only, and put it in
 }
 ```
 
-`ContinuousArchiving=True` means that changes reach R2 right now. Argo CD stays green when they do not.
+`ContinuousArchiving=True` means that changes reach R2 right now. When they do not, Argo CD stays green and
+[Grafana](#monitoring) shows an alert.
 
 ```sh
 kubectl --context kind-stock-prediction -n mlflow get backup
@@ -140,6 +142,31 @@ kubectl --context kind-stock-prediction -n mlflow delete cluster mlflow-db
 A new Kubernetes cluster without this change starts with an empty MLflow and saves nothing new. The old
 backup is safe.
 
+## Monitoring
+
+Open <http://grafana.localhost>. The first page shows what is wrong right now: the state of each part, the
+firing alerts and the memory in use. There is no login, because only this machine can reach the page.
+
+Alerts are not sent anywhere, so look at the page once in a while. To get messages, add a receiver to
+`alertmanager.config` in [platform/monitoring/values.yaml](platform/monitoring/values.yaml).
+
+| Alert | Fires after | What to do |
+|---|---|---|
+| `VaultSealed` | 5 minutes | Run `./bootstrap/up.sh` |
+| `DatabaseBackupStopped` | 10 minutes | Read `kubectl -n mlflow logs mlflow-db-1 -c plugin-barman-cloud` |
+| `DatabaseBackupTooOld` | 30 hours without a full backup | See [Backup](#backup) |
+| `ApplicationNotAsInGit` | 15 minutes | Open the application in Argo CD |
+| `CertificateNotRenewed` | 7 days before it expires | `kubectl describe certificate` |
+
+The chart adds more than a hundred alerts for Kubernetes and the machine, each with a link to its explanation.
+
+- **Add an alert:** add it to `platform/monitoring/rules/platform.yaml`, and a test to
+  `platform/monitoring/tests/platform.yaml`. CI runs the tests.
+- **Add a dashboard:** build it in Grafana, export it as JSON to `platform/monitoring/dashboards/`. What is
+  only saved in Grafana is lost when it restarts.
+- **Read the metrics of a new component:** add a PodMonitor or ServiceMonitor in
+  `platform/monitoring/templates/monitors.yaml`.
+
 ## Layout
 
 | Path | Contents |
@@ -159,10 +186,12 @@ backup is safe.
 | 2 | Gateway `public` | Routes are healthy only once a Gateway accepts them |
 | 3 | Argo CD | It manages itself, so an upgrade is a commit |
 | 4 | cert-manager, with a certificate authority for the cluster | Vault needs a certificate to start |
+| 4 | metrics-server | `kubectl top` and autoscaling |
 | 5 | CloudNativePG, the operator for PostgreSQL, with its backup plugin | The plugin needs a certificate |
 | 5 | Vault | Healthy once it is open |
 | 6 | Vault Secrets Operator | Copies secrets from Vault into Kubernetes Secrets |
 | 7 | MLflow and its database | Needs both operators |
+| 7 | Monitoring: Prometheus, Alertmanager, Grafana | Nothing waits for it |
 
 ## Change something
 
