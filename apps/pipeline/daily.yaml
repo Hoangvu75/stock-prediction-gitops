@@ -1,0 +1,164 @@
+# Predictions for one trading session: the commands of a developer's day, one pod per command.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: daily
+  namespace: pipeline
+spec:
+  entrypoint: daily
+  arguments:
+    parameters:
+      - {name: session, description: "The trading session, for example 2026-12-28"}
+  serviceAccountName: pipeline
+  automountServiceAccountToken: false
+  executor: {serviceAccountName: executor}
+  activeDeadlineSeconds: 10800
+  # Until then the logs of its pods can be read
+  ttlStrategy: {secondsAfterCompletion: 1209600}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  # The working directory, passed from step to step and deleted at the end
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}
+  volumeClaimGC: {strategy: OnWorkflowCompletion}
+  volumes:
+    - {name: tmp, emptyDir: {}}
+  templates:
+    - name: daily
+      steps:
+        - - {name: trading-day, template: trading-day}
+        - - name: predict
+            template: predict-session
+            when: "{{steps.trading-day.outputs.result}} == true"
+
+    - name: predict-session
+      steps:
+        - - {name: ingest, template: ingest}
+        - - name: validate
+            template: compute
+            arguments: {parameters: [{name: command, value: validate}]}
+        - - name: features
+            template: compute
+            arguments: {parameters: [{name: command, value: features}]}
+        - - {name: predict, template: predict}
+        - - {name: publish, template: publish}
+
+    - name: trading-day
+      retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
+      container:
+        image: &image ghcr.io/hoangvu75/stock-prediction:404ec167f8f0332ac42e0f9c54066efb7dc55805@sha256:fd6fa2facc6ec3c07ed717ba10276199abb2c1c04a9b19fcf8617057f5d65278
+        # Without it, Argo asks the registry for the entrypoint of the image
+        command: &command [stock-prediction]
+        args: [trading-day, --date, "{{workflow.parameters.session}}"]
+        envFrom: &dnse
+          - secretRef: {name: dnse}
+        volumeMounts: &volumeMounts
+          - {name: data, mountPath: /app/data}
+          - {name: tmp, mountPath: /tmp}
+        resources: &resources
+          requests: {cpu: 200m, memory: 512Mi}
+          limits: {memory: 1Gi}
+        securityContext: &securityContext
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+
+    - name: ingest
+      # Fails while DNSE does not have the prices of this session yet
+      retryStrategy: {limit: 9, retryPolicy: Always, backoff: {duration: 10m}}
+      container:
+        image: *image
+        command: *command
+        args: [ingest, --session, "{{workflow.parameters.session}}"]
+        envFrom: *dnse
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: compute
+      inputs:
+        parameters: [{name: command}]
+      # Not after a failure, because wrong data stays wrong. Only when the pod itself was lost.
+      retryStrategy: {limit: 2, retryPolicy: OnError}
+      container:
+        image: *image
+        command: *command
+        args: ["{{inputs.parameters.command}}"]
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: predict
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [predict]
+        env:
+          - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: publish
+      retryStrategy: *network
+      container:
+        image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+        command: [sh, -euxc]
+        # The same names every time: running a session again replaces its files
+        args:
+          - |
+            rclone copyto validated/prices.parquet "r2:$FOLDER/prices.parquet"
+            rclone copyto features/features.parquet "r2:$FOLDER/features.parquet"
+            rclone copyto "predictions/$SESSION.parquet" "r2:$FOLDER/predictions.parquet"
+            rclone lsl "r2:$FOLDER"
+        workingDir: /data
+        env:
+          - {name: SESSION, value: "{{workflow.parameters.session}}"}
+          - {name: FOLDER, value: "stock-prediction-daily/{{workflow.parameters.session}}"}
+          - {name: RCLONE_CONFIG, value: /tmp/rclone.conf}
+          - {name: RCLONE_CONFIG_R2_TYPE, value: s3}
+          - {name: RCLONE_CONFIG_R2_PROVIDER, value: Cloudflare}
+          - {name: RCLONE_CONFIG_R2_ENV_AUTH, value: "true"}
+          # The token may not look at the bucket itself
+          - {name: RCLONE_CONFIG_R2_NO_CHECK_BUCKET, value: "true"}
+          - name: RCLONE_CONFIG_R2_ENDPOINT
+            valueFrom:
+              secretKeyRef: {name: r2, key: AWS_ENDPOINT_URL_S3}
+        envFrom:
+          - secretRef: {name: r2}
+        volumeMounts:
+          - {name: data, mountPath: /data, readOnly: true}
+          - {name: tmp, mountPath: /tmp}
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {memory: 256Mi}
+        securityContext: *securityContext
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: daily
+  namespace: pipeline
+spec:
+  schedules: ["0 19 * * 1-5"] # HOSE closes at 15:00
+  timezone: Asia/Ho_Chi_Minh
+  # When the machine was off at 19:00, it may still start until 23:30. After midnight the session would be
+  # one of the past, for which DNSE has no calendar.
+  startingDeadlineSeconds: 16200
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 10
+  failedJobsHistoryLimit: 10
+  workflowSpec:
+    workflowTemplateRef: {name: daily}
+    arguments:
+      parameters:
+        # 19:00 in Vietnam is the same date in UTC
+        - {name: session, value: "{{=sprig.trunc(10, workflow.scheduledTime)}}"}

@@ -1,0 +1,41 @@
+argo-workflows:
+  fullnameOverride: argo-workflows
+  images:
+    pullPolicy: IfNotPresent
+  crds:
+    # The full ones need a Job that may change every definition in the cluster. CI checks the workflows.
+    full: false
+  workflow:
+    rbac:
+      create: false # apps/pipeline has its own
+  controller:
+    metricsConfig:
+      enabled: true
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}
+  executor:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: &restricted
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+  server:
+    # No login, because only this machine can reach the page. So it can only look, and in one namespace:
+    # templates/server.yaml has its rights. The ones of the chart would let the page start any pod.
+    authModes: [server]
+    rbac:
+      create: false
+    clusterWorkflowTemplates:
+      enabled: false
+    extraArgs: [--namespaced, --managed-namespace=pipeline]
+    httproute:
+      enabled: true
+      hostnames: [workflows.localhost]
+      parentRefs:
+        - {name: public, namespace: gateway}
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 256Mi}

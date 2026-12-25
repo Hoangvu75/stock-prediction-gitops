@@ -57,6 +57,31 @@ tests:
         exp_samples:
           - {labels: 'ALERTS{alertname="DatabaseBackupTooOld", alertstate="firing", cnpg_io_cluster="old", severity="warning"}', value: 1}
 
+  - name: A pipeline that fails, runs again and succeeds; one that never succeeded; one that still runs
+    interval: 1m
+    input_series:
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="monday", phase="Succeeded"}'
+        values: 1000x60
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday", phase="Failed"}'
+        values: _x9 2000x50
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday-again", phase="Succeeded"}'
+        values: _x39 3000x20
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="new", workflow="first", phase="Error"}'
+        values: 1000x60
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="busy", workflow="now", phase="Running"}'
+        values: 0x60
+    promql_expr_test:
+      - expr: ALERTS{alertname="PipelineFailed", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineFailed", alertstate="firing", namespace="pipeline", severity="critical", template="new"}', value: 1}
+      - expr: ALERTS{alertname="PipelineFailed", alertstate="firing", template="daily"}
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineFailed", alertstate="firing", namespace="pipeline", severity="critical", template="daily"}', value: 1}
+      - expr: ALERTS{alertname="PipelineFailed", alertstate="firing", template=~"daily|busy"}
+        eval_time: 50m
+
   - name: An application that keeps failing in different ways is one alert, and a normal update is none
     interval: 1m
     input_series:

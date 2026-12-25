@@ -4,9 +4,9 @@ Desired state of the Kubernetes cluster that runs
 [stock-prediction](https://github.com/Hoangvu75/stock-prediction). Argo CD syncs this repository;
 nobody applies manifests by hand.
 
-> **Status:** Phase 2 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
-> (Vietnamese) has started. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup,
-> MLflow, and monitoring.
+> **Status:** Phase 3 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
+> (Vietnamese) is in progress. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup,
+> MLflow, monitoring, and Argo Workflows with the daily pipeline.
 
 ## Create the cluster
 
@@ -142,6 +142,51 @@ kubectl --context kind-stock-prediction -n mlflow delete cluster mlflow-db
 A new Kubernetes cluster without this change starts with an empty MLflow and saves nothing new. The old
 backup is safe.
 
+## Pipelines
+
+Open <http://workflows.localhost>. The page has no login and can only look. Pipelines are defined in
+`apps/pipeline/` and run in the namespace `pipeline`.
+
+`daily` runs at 19:00 Vietnam time from Monday to Friday. If the machine was off, it runs once the machine is back,
+until 23:30. That does not work before the first run on schedule, nor right after a change of the schedule.
+
+| Step | Does | Fails when |
+|---|---|---|
+| `trading-day` | Asks DNSE whether the stock exchange is open today. If not, the run ends here, successfully | DNSE does not answer |
+| `ingest` | Downloads the prices, and tries again every 10 minutes for an hour and a half | A symbol has no price for today |
+| `validate`, `features` | Checks the prices and computes the features | A rule is broken. The log names the symbol and the day |
+| `predict` | Predicts with the champion from MLflow | MLflow has no champion or does not answer |
+| `publish` | Copies prices, features and predictions to `stock-prediction-daily/<session>/` in R2 | R2 refuses the token |
+
+To run it by hand, for example after a failure, use the [`argo`](https://github.com/argoproj/argo-workflows/releases)
+command. Running a session again replaces its files.
+
+```sh
+argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/daily -p session=$(date +%F) --watch
+```
+
+It needs two secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json` holds the key
+for the prices:
+
+```json
+{"DNSE_API_KEY": "", "DNSE_API_SECRET": ""}
+```
+
+`~/.config/stock-prediction/vault/pipeline/r2.json` holds an R2 token with **Object Read & Write** for the
+bucket `stock-prediction-daily` only:
+
+```json
+{
+  "AWS_ACCESS_KEY_ID": "",
+  "AWS_SECRET_ACCESS_KEY": "",
+  "AWS_ENDPOINT_URL_S3": "https://<account id>.r2.cloudflarestorage.com"
+}
+```
+
+A new version of the code reaches the pipeline by changing the image in `apps/pipeline/daily.yaml`. Its digest is
+in the summary of the CI run on `main` of
+[stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml).
+
 ## Monitoring
 
 Open <http://grafana.localhost>. The first page shows what is wrong right now: the state of each part, the
@@ -153,6 +198,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | Alert | Fires after | What to do |
 |---|---|---|
 | `VaultSealed` | 5 minutes | Run `./bootstrap/up.sh` |
+| `PipelineFailed` | At once, until a later run succeeds | Read the log of the red step on <http://workflows.localhost> |
 | `DatabaseBackupStopped` | 10 minutes | Read `kubectl -n mlflow logs mlflow-db-1 -c plugin-barman-cloud` |
 | `DatabaseBackupTooOld` | 30 hours without a full backup | See [Backup](#backup) |
 | `ApplicationNotAsInGit` | 15 minutes | Open the application in Argo CD |
@@ -177,7 +223,7 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | `bootstrap/applications/` | One Application per component, with its sync wave |
 | `platform/<component>/` | What that Application installs: a Helm chart with its values, or plain manifests |
 | `render.sh` | Prints every manifest Argo CD would apply. CI checks its output |
-| `apps/` (planned) | The application and its models, with `staging` and `prod` overlays |
+| `apps/pipeline/` | The pipelines of the project, with their credentials and permissions |
 
 | Wave | Component | Why then |
 |---|---|---|
@@ -192,6 +238,8 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | 6 | Vault Secrets Operator | Copies secrets from Vault into Kubernetes Secrets |
 | 7 | MLflow and its database | Needs both operators |
 | 7 | Monitoring: Prometheus, Alertmanager, Grafana | Nothing waits for it |
+| 7 | Argo Workflows | Nothing before the pipelines needs it |
+| 8 | The pipelines | Need Argo Workflows and MLflow |
 
 ## Change something
 

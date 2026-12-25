@@ -57,6 +57,29 @@ kube-prometheus-stack:
 
   kube-state-metrics:
     fullnameOverride: kube-state-metrics
+    # When each workflow ended, and how. Read from the workflows themselves, because the counters of Argo
+    # start again whenever it restarts.
+    customResourceState:
+      enabled: true
+      config:
+        spec:
+          resources:
+            - groupVersionKind: {group: argoproj.io, version: v1alpha1, kind: Workflow}
+              metricNamePrefix: workflow
+              labelsFromPath:
+                namespace: [metadata, namespace]
+                workflow: [metadata, name]
+                template: [spec, workflowTemplateRef, name]
+                phase: [status, phase]
+              metrics:
+                - name: finished_timestamp_seconds
+                  help: When the workflow ended
+                  each:
+                    type: Gauge
+                    gauge: {path: [status, finishedAt], nilIsZero: true}
+    rbac:
+      extraRules:
+        - {apiGroups: [argoproj.io], resources: [workflows], verbs: [list, watch]}
     resources:
       requests: {cpu: 10m, memory: 64Mi}
       limits: {memory: 256Mi}
