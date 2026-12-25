@@ -12,3 +12,9 @@ spec:
       port: 8080 # port 80 of localhost, see bootstrap/kind.yaml
       allowedRoutes:
         namespaces: {from: All}
+    - name: tls
+      protocol: TLS
+      port: 8443 # port 443 of localhost
+      tls: {mode: Passthrough} # for services that have a certificate of their own
+      allowedRoutes:
+        namespaces: {from: All}

@@ -6,7 +6,7 @@ spec:
   secretName: vault-tls
   dnsNames:
     - vault.vault.svc
-    - localhost # kubectl port-forward
+    - vault.localhost # the web page
   ipAddresses:
     - 127.0.0.1 # the CLI inside the pod
   privateKey:

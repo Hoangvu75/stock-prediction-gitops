@@ -33,6 +33,8 @@ vault:
             cluster_address = "[::]:8201"
             tls_cert_file = "/vault/tls/tls.crt"
             tls_key_file = "/vault/tls/tls.key"
+            # Nobody logs in with a certificate, and browsers would stop to ask which one to use
+            tls_disable_client_certs = true
           }
           storage "raft" {
             path = "/vault/data"
