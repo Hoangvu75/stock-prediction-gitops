@@ -6,7 +6,7 @@ nobody applies manifests by hand.
 
 > **Status:** Phase 3 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
 > (Vietnamese) is in progress. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup,
-> MLflow, monitoring, and Argo Workflows with the daily pipeline.
+> MLflow, monitoring, and Argo Workflows with a daily and a weekly pipeline.
 
 ## Create the cluster
 
@@ -166,15 +166,33 @@ command. Running a session again replaces its files.
 argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/daily -p session=$(date +%F) --watch
 ```
 
-It needs two secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json` holds the key
-for the prices:
+`weekly` runs on Saturday at 9:00, or later in the weekend if the machine was off, until Sunday 21:00:
+
+| Step | Does | Fails when |
+|---|---|---|
+| `checkout` | Fetches the code that the image was built from | GitHub does not answer |
+| `ingest` | Downloads the prices | DNSE does not answer |
+| `prepare` | `dvc repro`: checks the prices, computes the features, scores the models | A rule is broken. The log names the symbol and the day |
+| `snapshot` | Copies the data to the R2 bucket `stock-prediction-dvc`, and pushes a Git tag such as `data-20261225-5b86ad6` that says which data it was | R2 refuses the token, or GitHub the key |
+| `train` | Trains a model on it and registers a new version in MLflow | MLflow does not answer |
+| `gate` | Checks the new version | The version is not good enough. The champion stays, so nothing is urgent |
+
+Nothing changes for the predictions until somebody makes the new version the champion with
+`stock-prediction promote`. To run it by hand:
+
+```sh
+argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/weekly --watch
+```
+
+The pipelines need three secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json`
+holds the key for the prices:
 
 ```json
 {"DNSE_API_KEY": "", "DNSE_API_SECRET": ""}
 ```
 
 `~/.config/stock-prediction/vault/pipeline/r2.json` holds an R2 token with **Object Read & Write** for the
-bucket `stock-prediction-daily` only:
+buckets `stock-prediction-daily` and `stock-prediction-dvc` only:
 
 ```json
 {
@@ -184,9 +202,24 @@ bucket `stock-prediction-daily` only:
 }
 ```
 
-A new version of the code reaches the pipeline by changing the image in `apps/pipeline/daily.yaml`. Its digest is
-in the summary of the CI run on `main` of
-[stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml).
+`~/.config/stock-prediction/vault/pipeline/github.json` holds an SSH key that may push to the repository
+stock-prediction, and to no other. This makes a new one:
+
+```sh
+(
+umask 077; cd "$(mktemp -d)"
+ssh-keygen -q -t ed25519 -N '' -C 'weekly pipeline' -f key
+gh repo deploy-key add key.pub --repo Hoangvu75/stock-prediction --title 'weekly pipeline' --allow-write
+python3 -c 'import json; print(json.dumps({"deploy_key": open("key").read()}))' \
+  >~/.config/stock-prediction/vault/pipeline/github.json
+rm key key.pub
+)
+```
+
+A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` has the
+one of the commit, `weekly.yaml` the one that ends in `-training`. Their digests are in the summary of the CI run
+on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). Use the same
+commit in both files: a model has to predict with the features it was trained on.
 
 ## Monitoring
 

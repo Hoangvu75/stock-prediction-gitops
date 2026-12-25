@@ -1,0 +1,191 @@
+# A new model every weekend. The steps of a developer with new prices, in a checkout like theirs. It ends
+# with the verdict of the gate: a person decides whether the new version becomes the champion.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: weekly
+  namespace: pipeline
+spec:
+  entrypoint: weekly
+  serviceAccountName: pipeline
+  automountServiceAccountToken: false
+  executor: {serviceAccountName: executor}
+  activeDeadlineSeconds: 10800
+  # Until then the logs of its pods can be read
+  ttlStrategy: {secondsAfterCompletion: 1209600}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  # Holds the checkout, passed from step to step and deleted at the end
+  volumeClaimTemplates:
+    - metadata: {name: work}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}
+  volumeClaimGC: {strategy: OnWorkflowCompletion}
+  volumes:
+    - {name: tmp, emptyDir: {}}
+    - name: github
+      projected:
+        defaultMode: 0440
+        sources:
+          - secret: {name: github, items: [{key: deploy_key, path: deploy_key}]}
+          - configMap: {name: github-known-hosts}
+  templates:
+    - name: weekly
+      steps:
+        - - {name: checkout, template: checkout}
+        - - {name: ingest, template: ingest}
+        - - {name: prepare, template: prepare}
+        - - {name: snapshot, template: snapshot}
+        - - name: train
+            template: train
+            arguments:
+              parameters: [{name: commit, value: "{{steps.snapshot.outputs.parameters.commit}}"}]
+        - - name: gate
+            template: gate
+            arguments:
+              parameters: [{name: version, value: "{{steps.train.outputs.parameters.version}}"}]
+
+    - name: checkout
+      retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
+      container:
+        image: &image ghcr.io/hoangvu75/stock-prediction:7b5aa8004c9d62f80d1a4b209a1a4cdf841f2a76-training@sha256:f0aa487d61bdf52b2714a8a85ee217f20b6c157ba9cb7fd67633ca6f2d2299ca
+        command: [sh, -euxc]
+        # The commit that the image was built from
+        args:
+          - |
+            git init --quiet repo
+            cd repo
+            git fetch --quiet --depth 1 https://github.com/Hoangvu75/stock-prediction "$STOCK_PREDICTION_COMMIT"
+            git checkout --quiet --force FETCH_HEAD
+        workingDir: /work
+        volumeMounts: &volumeMounts
+          - {name: work, mountPath: /work}
+          - {name: tmp, mountPath: /tmp}
+        resources: &resources
+          requests: {cpu: 500m, memory: 512Mi}
+          limits: {memory: 1Gi}
+        securityContext: &securityContext
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+
+    - name: ingest
+      retryStrategy: *network
+      container:
+        image: *image
+        command: &command [stock-prediction]
+        args: [ingest]
+        workingDir: &repo /work/repo
+        envFrom:
+          - secretRef: {name: dnse}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    # Checks the prices, computes the features, scores the models and trades on paper
+    - name: prepare
+      retryStrategy: *network # the scores go to MLflow; steps that are done are skipped
+      container:
+        image: *image
+        command: [sh, -euxc]
+        args:
+          - |
+            dvc add data/raw/prices_dnse.parquet
+            dvc repro
+        workingDir: *repo
+        env:
+          - &mlflow {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+          - &dvcCache {name: DVC_SITE_CACHE_DIR, value: /tmp/dvc}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    # The data goes to R2, its hashes into a Git commit with a tag of its own
+    - name: snapshot
+      retryStrategy: *network
+      outputs:
+        parameters: [{name: commit, valueFrom: {path: /tmp/commit}}]
+      container:
+        image: *image
+        command: [scripts/snapshot.sh, /tmp/commit]
+        workingDir: *repo
+        env:
+          - *dvcCache
+          - {name: GIT_PUSH_URL, value: "git@github.com:Hoangvu75/stock-prediction.git"}
+          - name: GIT_SSH_COMMAND
+            value: ssh -i /github/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/github/known_hosts
+        envFrom:
+          - secretRef: {name: r2}
+        volumeMounts:
+          - {name: work, mountPath: /work}
+          - {name: tmp, mountPath: /tmp}
+          - {name: github, mountPath: /github, readOnly: true}
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: train
+      inputs:
+        parameters: [{name: commit}]
+      outputs:
+        parameters: [{name: version, valueFrom: {path: /tmp/version}}]
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [train, --version-file, /tmp/version]
+        workingDir: *repo
+        env:
+          - *mlflow
+          # MLflow then names the commit that has the data too, not the one of the image
+          - {name: STOCK_PREDICTION_COMMIT, value: "{{inputs.parameters.commit}}"}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: gate
+      inputs:
+        parameters: [{name: version}]
+      # Not after a failure: the verdict would be the same. Only when the pod itself was lost.
+      retryStrategy: {limit: 2, retryPolicy: OnError}
+      container:
+        image: *image
+        command: *command
+        args: [gate, --version, "{{inputs.parameters.version}}"]
+        workingDir: *repo
+        env:
+          - *mlflow
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+---
+# From https://api.github.com/meta
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: github-known-hosts
+  namespace: pipeline
+data:
+  known_hosts: |
+    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: weekly
+  namespace: pipeline
+spec:
+  schedules: ["0 9 * * 6"]
+  timezone: Asia/Ho_Chi_Minh
+  # When the machine was off, it may still start until Sunday 21:00
+  startingDeadlineSeconds: 129600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 5
+  workflowSpec:
+    workflowTemplateRef: {name: weekly}
