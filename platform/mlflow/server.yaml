@@ -53,6 +53,8 @@ spec:
             - --workers=2
             # Any other name is refused, which protects against DNS rebinding
             - --allowed-hosts=mlflow.localhost,mlflow.mlflow.svc,mlflow.mlflow.svc.cluster.local
+            # Without it, the web page itself is refused as soon as it searches
+            - --cors-allowed-origins=http://mlflow.localhost
           env: *env
           envFrom:
             - secretRef: {name: r2}
