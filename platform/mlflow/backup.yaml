@@ -1,0 +1,42 @@
+# Backup of the database in R2, outside the cluster: every change within five minutes, and a full copy
+# once a day. Together they can restore any moment of the last 30 days.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: backup
+  namespace: mlflow
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://stock-prediction-postgres/mlflow
+    s3Credentials:
+      accessKeyId: {name: backup, key: AWS_ACCESS_KEY_ID}
+      secretAccessKey: {name: backup, key: AWS_SECRET_ACCESS_KEY}
+    wal: {compression: gzip}
+    data: {compression: gzip}
+  instanceSidecarConfiguration:
+    env:
+      # Not in `endpointURL`, because the address contains the account ID
+      - name: AWS_ENDPOINT_URL_S3
+        valueFrom:
+          secretKeyRef: {name: backup, key: AWS_ENDPOINT_URL_S3}
+      - {name: AWS_DEFAULT_REGION, value: auto} # R2 has only this one
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 384Mi}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: mlflow-db
+  namespace: mlflow
+  annotations:
+    # After the database is ready: the immediate backup is not repeated when it fails
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  cluster: {name: mlflow-db}
+  schedule: "0 0 13 * * *" # with seconds, in UTC: 20:00 in Vietnam, when the machine is usually on
+  immediate: true
+  backupOwnerReference: self
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
