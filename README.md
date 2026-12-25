@@ -49,13 +49,14 @@ secret:
 1. Write its keys as JSON to `~/.config/stock-prediction/vault/<namespace>/<name>.json`, readable only by
    you, and run `./bootstrap/vault.sh`. Keep the file: a new cluster gets its secrets from there.
 
-   The script never overwrites a secret that is in Vault already. To change one, use the web page of
-   Vault: forward the port, open <https://localhost:8200> and log in with the root token. The browser
-   warns, because it does not know the cluster's own certificate authority.
+   The script never overwrites a secret that is in Vault already. To change one, open
+   <https://vault.localhost> and log in with the method **Token** and the root token:
 
    ```sh
-   kubectl --context kind-stock-prediction -n vault port-forward svc/vault 8200
+   sed -n 's/^Initial Root Token: //p' ~/.config/stock-prediction/vault-stock-prediction.txt
    ```
+
+   The browser warns, because it does not know the cluster's own certificate authority.
 2. In the namespace of the application, add a service account named `vault` and a VaultStaticSecret, as in
    [platform/mlflow/credentials.yaml](platform/mlflow/credentials.yaml). The operator keeps a Kubernetes
    Secret equal to the one in Vault, and restarts the application when it changes.
@@ -247,7 +248,8 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 `helm dependency update platform/<component>`. Commit `Chart.lock` too.
 - **Add a component:** add `platform/<component>/`, and an Application in `bootstrap/applications/`.
 - **Reach a service from the browser:** add an HTTPRoute to the Gateway `public` in the namespace
-`gateway`, with a hostname that ends in `.localhost`.
+`gateway`, with a hostname that ends in `.localhost`. A service with a certificate of its own gets a TLSRoute,
+like [Vault](platform/vault/templates/route.yaml).
 
 Changes made with `kubectl` are undone by Argo CD within seconds.
 
