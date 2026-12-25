@@ -1,0 +1,35 @@
+# What Prometheus reads besides Kubernetes itself. Here, not next to each component, because these
+# definitions exist only once this Application is installed.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: databases
+spec:
+  namespaceSelector: {any: true}
+  selector:
+    matchLabels: {cnpg.io/podRole: instance}
+  podTargetLabels: [cnpg.io/cluster]
+  podMetricsEndpoints:
+    - port: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: argocd
+spec:
+  namespaceSelector: {matchNames: [argocd]}
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-application-controller}
+  podMetricsEndpoints:
+    - port: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cert-manager
+spec:
+  namespaceSelector: {matchNames: [cert-manager]}
+  selector:
+    matchLabels: {app.kubernetes.io/component: controller}
+  podMetricsEndpoints:
+    - port: http-metrics

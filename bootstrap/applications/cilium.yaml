@@ -17,4 +17,6 @@ spec:
     namespace: kube-system
   syncPolicy:
     automated: {prune: true, selfHeal: true}
+    # About half an hour, because one Application may need definitions that another one brings
+    retry: {limit: 12, refresh: true, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}
     syncOptions: [ServerSideApply=true, CreateNamespace=true]

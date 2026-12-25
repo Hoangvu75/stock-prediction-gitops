@@ -1,0 +1,56 @@
+# Alerts for this platform. The chart brings its own for Kubernetes: pods that do not start, full disks,
+# missing memory and so on.
+groups:
+  - name: databases
+    rules:
+      - alert: DatabaseBackupStopped
+        expr: cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: Changes in {{ $labels.namespace }}/{{ $labels.cnpg_io_cluster }} are not saved to R2
+          description: >-
+            The last attempt failed, and none has worked since. What is written now is lost if the database
+            is. The reason is in the log of the container plugin-barman-cloud.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#backup
+      - alert: DatabaseBackupTooOld
+        expr: time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp > 30 * 3600
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: No full backup of {{ $labels.namespace }}/{{ $labels.cnpg_io_cluster }} for more than 30 hours
+          description: There should be one a day. `kubectl get backup` shows what happened to the last ones.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#backup
+
+  - name: vault
+    rules:
+      - alert: VaultSealed
+        expr: kube_pod_container_status_ready{namespace="vault", container="vault"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Vault is sealed or does not run
+          description: >-
+            Applications keep the secrets they have, but get no new ones. After a restart of the machine, run
+            ./bootstrap/up.sh.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#create-the-cluster
+
+  - name: gitops
+    rules:
+      - alert: ApplicationNotAsInGit
+        expr: max by (name) (argocd_app_info{sync_status!="Synced"} or argocd_app_info{health_status!="Healthy"})
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Argo CD cannot bring {{ $labels.name }} to the state in Git, or it is not healthy
+          description: Open http://argocd.localhost/applications/{{ $labels.name }}
+
+  - name: certificates
+    rules:
+      - alert: CertificateNotRenewed
+        expr: certmanager_certificate_expiration_timestamp_seconds - time() < 7 * 24 * 3600
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires within 7 days
+          description: cert-manager should have renewed it weeks ago. `kubectl describe certificate` shows why not.

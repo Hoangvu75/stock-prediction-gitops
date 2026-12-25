@@ -1,0 +1,8 @@
+# Grafana loads every ConfigMap with this label. `overview` is its first page.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboards
+  labels: {grafana_dashboard: "1"}
+data:
+  {{- (.Files.Glob "dashboards/*.json").AsConfig | nindent 2 }}

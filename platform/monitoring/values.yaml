@@ -1,0 +1,111 @@
+kube-prometheus-stack:
+  fullnameOverride: monitoring
+  cleanPrometheusOperatorObjectNames: true
+
+  # kind lets these answer only inside the node, and Cilium replaces kube-proxy
+  kubeControllerManager:
+    enabled: false
+  kubeScheduler:
+    enabled: false
+  kubeEtcd:
+    enabled: false
+  kubeProxy:
+    enabled: false
+
+  defaultRules:
+    disabled:
+      # Both fire all the time by design, for receivers that this cluster does not have
+      Watchdog: true
+      InfoInhibitor: true
+
+  prometheusOperator:
+    # CI checks the rules before they get here
+    admissionWebhooks:
+      enabled: false
+    tls:
+      enabled: false
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}
+
+  prometheus:
+    prometheusSpec:
+      # Every monitor and rule in the cluster, not only those of this chart
+      serviceMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelectorNilUsesHelmValues: false
+      ruleSelectorNilUsesHelmValues: false
+      probeSelectorNilUsesHelmValues: false
+      scrapeConfigSelectorNilUsesHelmValues: false
+      retention: 30d
+      retentionSize: 4GB
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            resources:
+              requests: {storage: 5Gi}
+      resources:
+        requests: {cpu: 100m, memory: 600Mi}
+        limits: {memory: 1500Mi}
+
+  # Groups and silences alerts. It sends them nowhere yet; Grafana shows them.
+  alertmanager:
+    alertmanagerSpec:
+      resources:
+        requests: {cpu: 10m, memory: 48Mi}
+        limits: {memory: 128Mi}
+
+  kube-state-metrics:
+    fullnameOverride: kube-state-metrics
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 256Mi}
+
+  prometheus-node-exporter:
+    fullnameOverride: node-exporter
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+
+  grafana:
+    fullnameOverride: grafana
+    testFramework:
+      enabled: false
+    defaultDashboardsTimezone: browser
+    env:
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    grafana.ini:
+      server:
+        root_url: http://grafana.localhost
+      # No accounts and no password: only this machine can reach the page. Changes made there are lost at
+      # the next restart; what should stay goes into dashboards/.
+      auth:
+        disable_login_form: true
+      auth.anonymous:
+        enabled: true
+        org_role: Editor
+      dashboards:
+        default_home_dashboard_path: /tmp/dashboards/overview.json
+      analytics:
+        reporting_enabled: false
+        check_for_updates: false
+        check_for_plugin_updates: false
+      plugins:
+        preinstall_disabled: true
+    sidecar:
+      # A reload needs an account. Grafana finds changed dashboards by itself.
+      dashboards:
+        skipReload: true
+      datasources:
+        skipReload: true
+        initDatasources: true
+        watchMethod: LIST # read them once, then let Grafana start
+    route:
+      main:
+        enabled: true
+        hostnames: [grafana.localhost]
+        parentRefs:
+          - {name: public, namespace: gateway}
+    resources:
+      requests: {cpu: 50m, memory: 300Mi}
+      limits: {memory: 768Mi}

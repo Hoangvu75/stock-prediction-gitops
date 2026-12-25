@@ -1,0 +1,88 @@
+# Run by CI: promtool test rules platform/monitoring/tests/platform.yaml
+rule_files: [../rules/platform.yaml]
+evaluation_interval: 1m
+tests:
+  - name: A backup that fails, then works again
+    interval: 1m
+    input_series:
+      # Works until minute 5, fails from minute 10, works again from minute 40
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="mlflow", cnpg_io_cluster="mlflow-db", pod="mlflow-db-1"}'
+        values: 300x40 2400x20
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="mlflow", cnpg_io_cluster="mlflow-db", pod="mlflow-db-1"}'
+        values: -1x9 600+60x29 2340x20
+    alert_rule_test:
+      - {eval_time: 9m, alertname: DatabaseBackupStopped}
+      - {eval_time: 19m, alertname: DatabaseBackupStopped}
+      - eval_time: 21m
+        alertname: DatabaseBackupStopped
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: mlflow, cnpg_io_cluster: mlflow-db, pod: mlflow-db-1}
+            exp_annotations:
+              summary: Changes in mlflow/mlflow-db are not saved to R2
+              description: >-
+                The last attempt failed, and none has worked since. What is written now is lost if the database
+                is. The reason is in the log of the container plugin-barman-cloud.
+              runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#backup
+      - {eval_time: 45m, alertname: DatabaseBackupStopped}
+
+  - name: A database that never saved anything, and one that has nothing to save yet
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{cnpg_io_cluster="never"}'
+        values: -1x30
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{cnpg_io_cluster="never"}'
+        values: 0+60x30
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{cnpg_io_cluster="new"}'
+        values: -1x30
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{cnpg_io_cluster="new"}'
+        values: -1x30
+    promql_expr_test:
+      - expr: ALERTS{alertname="DatabaseBackupStopped", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="DatabaseBackupStopped", alertstate="firing", cnpg_io_cluster="never", severity="critical"}', value: 1}
+
+  - name: No full backup for more than a day
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{cnpg_io_cluster="old"}'
+        values: 0x500
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{cnpg_io_cluster="daily"}'
+        values: 0x359 86400x140
+    promql_expr_test:
+      - expr: ALERTS{alertname="DatabaseBackupTooOld", alertstate="firing"}
+        eval_time: 29h
+      - expr: ALERTS{alertname="DatabaseBackupTooOld", alertstate="firing"}
+        eval_time: 32h
+        exp_samples:
+          - {labels: 'ALERTS{alertname="DatabaseBackupTooOld", alertstate="firing", cnpg_io_cluster="old", severity="warning"}', value: 1}
+
+  - name: An application that keeps failing in different ways is one alert, and a normal update is none
+    interval: 1m
+    input_series:
+      - series: 'argocd_app_info{name="broken", sync_status="Synced", health_status="Degraded"}'
+        values: 1x9 _x21
+      - series: 'argocd_app_info{name="broken", sync_status="OutOfSync", health_status="Progressing"}'
+        values: _x9 1x21
+      - series: 'argocd_app_info{name="updating", sync_status="Synced", health_status="Progressing"}'
+        values: 1x5 _x25
+      - series: 'argocd_app_info{name="updating", sync_status="Synced", health_status="Healthy"}'
+        values: _x5 1x25
+    promql_expr_test:
+      - expr: ALERTS{alertname="ApplicationNotAsInGit", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ApplicationNotAsInGit", alertstate="firing", name="broken", severity="warning"}', value: 1}
+
+  - name: A certificate that was not renewed
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{name="soon", exported_namespace="vault"}'
+        values: 600000x50
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{name="later", exported_namespace="vault"}'
+        values: 2600000x50
+    promql_expr_test:
+      - expr: ALERTS{alertname="CertificateNotRenewed", alertstate="firing"}
+        eval_time: 3h
+        exp_samples:
+          - {labels: 'ALERTS{alertname="CertificateNotRenewed", alertstate="firing", name="soon", exported_namespace="vault", severity="warning"}', value: 1}
