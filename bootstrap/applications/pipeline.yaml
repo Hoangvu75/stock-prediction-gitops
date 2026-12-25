@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pipeline
+  namespace: argocd
+  annotations:
+    # Needs Argo Workflows, its credentials and MLflow
+    argocd.argoproj.io/sync-wave: "8"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Hoangvu75/stock-prediction-gitops
+    targetRevision: main
+    path: apps/pipeline
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: pipeline
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    # About half an hour, because one Application may need definitions that another one brings
+    retry: {limit: 12, refresh: true, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}
+    # Without ServerSideApply: with it, Argo CD does not see changes inside spec of the workflows, because
+    # their short CRDs do not describe its fields
+    syncOptions: [CreateNamespace=true]

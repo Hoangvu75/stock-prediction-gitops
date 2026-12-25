@@ -33,13 +33,37 @@ jobs:
           tar -xzf kubeconform.tar.gz -C "$RUNNER_TEMP" kubeconform
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: shellcheck bootstrap/*.sh
-      # `build` fails when Chart.lock does not match Chart.yaml
-      - run: ./render.sh | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version "$KUBERNETES_VERSION"
+      # Fails when a Chart.lock does not match its Chart.yaml
+      - run: ./render.sh > "$RUNNER_TEMP/manifests.yaml"
+      # From a file: kubeconform sometimes reads this many manifests wrongly from a pipe
+      - run: >-
+          kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version "$KUBERNETES_VERSION"
+          "$RUNNER_TEMP/manifests.yaml"
       # The cluster would ignore a broken rule, and say so only in a log. The tests load the rules too.
       - run: >-
           docker run --rm -v "$PWD/platform/monitoring:/monitoring:ro" --entrypoint promtool
           "quay.io/prometheus/prometheus:v${PROMETHEUS_VERSION}" test rules /monitoring/tests/platform.yaml
       - run: jq empty platform/monitoring/dashboards/*.json
+
+  workflows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ARGO_VERSION: 4.1.8 # as in platform/argo-workflows/Chart.lock
+      ARGO_SHA256: a7932add1d2b5b6f709fb0ac295a9759aab801efe4222ff3cfe53ffbaee7e28e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install argo
+        run: |
+          curl -fsSL -o argo.gz \
+            "https://github.com/argoproj/argo-workflows/releases/download/v${ARGO_VERSION}/argo-linux-amd64.gz"
+          echo "${ARGO_SHA256}  argo.gz" | sha256sum --check
+          gunzip -c argo.gz > "$RUNNER_TEMP/argo"
+          chmod +x "$RUNNER_TEMP/argo"
+      # The cluster accepts a workflow with a mistake, and it fails only when it runs
+      - run: '"$RUNNER_TEMP/argo" lint --offline apps/pipeline/daily.yaml'
 
   secrets:
     runs-on: ubuntu-24.04

@@ -1,0 +1,41 @@
+# The steps themselves never talk to Kubernetes
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pipeline
+  namespace: pipeline
+automountServiceAccountToken: false
+---
+# The helper container that Argo adds to each step, which reports its result
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: executor
+  namespace: pipeline
+---
+# Argo reads the token from this Secret
+apiVersion: v1
+kind: Secret
+metadata:
+  name: executor.service-account-token
+  namespace: pipeline
+  annotations:
+    kubernetes.io/service-account.name: executor
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: executor
+  namespace: pipeline
+rules:
+  - {apiGroups: [argoproj.io], resources: [workflowtaskresults], verbs: [create, patch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: executor
+  namespace: pipeline
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: executor}
+subjects:
+  - {kind: ServiceAccount, name: executor, namespace: pipeline}

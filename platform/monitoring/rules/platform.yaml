@@ -35,6 +35,20 @@ groups:
             ./bootstrap/up.sh.
           runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#create-the-cluster
 
+  - name: pipelines
+    rules:
+      - alert: PipelineFailed
+        # Until a later run succeeds
+        expr: >-
+          max by (namespace, template) (workflow_finished_timestamp_seconds{phase=~"Failed|Error"})
+          > (max by (namespace, template) (workflow_finished_timestamp_seconds{phase="Succeeded"})
+          or max by (namespace, template) (workflow_finished_timestamp_seconds) * 0)
+        labels: {severity: critical}
+        annotations:
+          summary: The last run of the pipeline {{ $labels.template }} failed
+          description: Open http://workflows.localhost/workflows/{{ $labels.namespace }} and read the log of the red step.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
+
   - name: gitops
     rules:
       - alert: ApplicationNotAsInGit

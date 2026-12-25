@@ -1,0 +1,7 @@
+apiVersion: v2
+name: argo-workflows-platform
+version: 0.0.0
+dependencies:
+  - name: argo-workflows
+    version: 2.0.23
+    repository: oci://ghcr.io/argoproj/argo-helm
