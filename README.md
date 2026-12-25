@@ -5,7 +5,7 @@ Desired state of the Kubernetes cluster that runs
 nobody applies manifests by hand.
 
 > **Status:** Phase 2 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
-> (Vietnamese) has started. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL and MLflow.
+> (Vietnamese) has started. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup, and MLflow.
 
 ## Create the cluster
 
@@ -29,8 +29,8 @@ kubectl --context kind-stock-prediction -n argocd get secret argocd-initial-admi
 After a reboot, start Docker and run the script again: Vault is sealed every time it starts, and the
 script opens it.
 
-To start over, delete the cluster and run the script again. Everything inside the cluster is lost,
-the secrets in Vault too.
+To start over, delete the cluster, declare the [restore](#restore) of the database and run the script
+again. Everything else inside the cluster is lost; the script loads the secrets from your files again.
 
 ```sh
 kind delete cluster --name stock-prediction
@@ -74,7 +74,71 @@ create an R2 token with **Object Read & Write** for that bucket only, and put it
 }
 ```
 
-The database has no backup yet: deleting the cluster deletes the runs and the registry.
+## Backup
+
+The database of MLflow is copied to the R2 bucket `stock-prediction-postgres`: every change within five
+minutes, and a full copy each day at 20:00 Vietnam time, or at the next start if the machine was off. Any
+moment of the last 30 days can be restored. Without `secret/mlflow/backup`, the database does not start.
+Create a second R2 token, for this bucket only, and put it in
+`~/.config/stock-prediction/vault/mlflow/backup.json`:
+
+```json
+{
+  "AWS_ACCESS_KEY_ID": "",
+  "AWS_SECRET_ACCESS_KEY": "",
+  "AWS_ENDPOINT_URL_S3": "https://<account id>.r2.cloudflarestorage.com"
+}
+```
+
+`ContinuousArchiving=True` means that changes reach R2 right now. Argo CD stays green when they do not.
+
+```sh
+kubectl --context kind-stock-prediction -n mlflow get backup
+kubectl --context kind-stock-prediction -n mlflow get cluster mlflow-db \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}'
+```
+
+### Restore
+
+The backup of a lost database is loaded into a new one with a new name, `mlflow-db-2`, then `mlflow-db-3`,
+and so on. Each writes its own backup into its own folder, so an old backup is never overwritten. In a pull
+request:
+
+1. In all files of `platform/mlflow/`, replace the old name by the new one:
+
+   ```sh
+   sed -i 's/\bmlflow-db\b/mlflow-db-2/' platform/mlflow/*.yaml
+   ```
+2. In `platform/mlflow/database.yaml`, replace `bootstrap` with this. `serverName` is the old name.
+
+   ```yaml
+   bootstrap:
+     recovery:
+       source: backup
+       database: mlflow
+       owner: mlflow
+   externalClusters:
+     - name: backup
+       plugin:
+         name: barman-cloud.cloudnative-pg.io
+         parameters:
+           barmanObjectName: backup
+           serverName: mlflow-db
+   ```
+
+   To go back to an earlier moment, for example before a mistake, also add
+   `recoveryTarget: {targetTime: "2026-12-25 13:00:00+00"}` under `recovery`.
+
+If the Kubernetes cluster is gone too, merge first and then run `./bootstrap/up.sh`. If it still exists,
+MLflow moves to the new database by itself. The old one stays, and Argo CD shows `OutOfSync` until you
+delete it:
+
+```sh
+kubectl --context kind-stock-prediction -n mlflow delete cluster mlflow-db
+```
+
+A new Kubernetes cluster without this change starts with an empty MLflow and saves nothing new. The old
+backup is safe.
 
 ## Layout
 
@@ -95,7 +159,7 @@ The database has no backup yet: deleting the cluster deletes the runs and the re
 | 2 | Gateway `public` | Routes are healthy only once a Gateway accepts them |
 | 3 | Argo CD | It manages itself, so an upgrade is a commit |
 | 4 | cert-manager, with a certificate authority for the cluster | Vault needs a certificate to start |
-| 4 | CloudNativePG, the operator for PostgreSQL | Before the databases it runs |
+| 5 | CloudNativePG, the operator for PostgreSQL, with its backup plugin | The plugin needs a certificate |
 | 5 | Vault | Healthy once it is open |
 | 6 | Vault Secrets Operator | Copies secrets from Vault into Kubernetes Secrets |
 | 7 | MLflow and its database | Needs both operators |

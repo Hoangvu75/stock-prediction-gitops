@@ -4,8 +4,8 @@ metadata:
   name: cloudnative-pg
   namespace: argocd
   annotations:
-    # The operator that runs PostgreSQL for the applications
-    argocd.argoproj.io/sync-wave: "4"
+    # The operator that runs PostgreSQL for the applications. Its backup plugin needs a certificate
+    argocd.argoproj.io/sync-wave: "5"
 spec:
   project: default
   source:

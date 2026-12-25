@@ -16,6 +16,11 @@ spec:
     initdb:
       database: mlflow
       owner: mlflow
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: backup # in the folder with the name of this database
   storage:
     size: 2Gi
   resources:
