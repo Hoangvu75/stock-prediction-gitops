@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kserve
+  namespace: argocd
+  annotations:
+    # Needs the Gateway; the model comes after it
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Hoangvu75/stock-prediction-gitops
+    targetRevision: main
+    path: platform/kserve
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kserve
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    # About half an hour, because one Application may need definitions that another one brings
+    retry: {limit: 12, refresh: true, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}
+    syncOptions: [ServerSideApply=true, CreateNamespace=true]

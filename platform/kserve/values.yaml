@@ -1,0 +1,24 @@
+kserve-resources:
+  kserve:
+    controller:
+      deploymentMode: Standard # no Knative and no Istio
+      imagePullPolicy: IfNotPresent
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits:
+          # The chart always sets a CPU limit. Its default of 100m makes the controller slow.
+          cpu: "1"
+          memory: 256Mi
+      rbacProxy:
+        resources:
+          requests: {cpu: 10m, memory: 64Mi}
+          limits:
+            cpu: "1"
+            memory: 256Mi
+      gateway:
+        domain: localhost
+        domainTemplate: "{{ .Name }}-{{ .Namespace }}.{{ .IngressDomain }}"
+        disableIstioVirtualHost: true
+        ingressGateway:
+          enableGatewayApi: true
+          kserveGateway: gateway/public # the Gateway this cluster already has
