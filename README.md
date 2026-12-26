@@ -230,8 +230,10 @@ rm key key.pub
 `~/.config/stock-prediction/vault/pipeline/online-store.json` holds the password with which `daily` writes to the
 online store. The same password, as `username` and `password`, is in
 `~/.config/stock-prediction/vault/prod/online-store-owner.json`, because a namespace can read only its own
-secrets. This makes both files, with one random password that appears neither in the output nor as an argument
-of a process:
+secrets. `~/.config/stock-prediction/vault/prod/online-store-api.json` holds the password with which the
+prediction API reads the store: `{"username": "api", "password": ...}`. This makes the files that are missing,
+with random passwords that appear neither in the output nor as an argument of a process. A file that is there
+already stays as it is, so each password stays what it was:
 
 ```sh
 (
@@ -239,12 +241,22 @@ umask 077
 mkdir -p ~/.config/stock-prediction/vault/prod ~/.config/stock-prediction/vault/pipeline
 python3 -c '
 import json, pathlib, secrets
-password = secrets.token_urlsafe(32)
 vault = pathlib.Path.home() / ".config/stock-prediction/vault"
-(vault / "prod/online-store-owner.json").write_text(
-    json.dumps({"username": "pipeline", "password": password}) + "\n")
-(vault / "pipeline/online-store.json").write_text(
-    json.dumps({"PGUSER": "pipeline", "PGPASSWORD": password}) + "\n")
+owner = vault / "prod/online-store-owner.json"
+pipeline = vault / "pipeline/online-store.json"
+api = vault / "prod/online-store-api.json"
+if owner.exists():
+    password = json.loads(owner.read_text())["password"]
+elif pipeline.exists():
+    password = json.loads(pipeline.read_text())["PGPASSWORD"]
+else:
+    password = secrets.token_urlsafe(32)
+if not owner.exists():
+    owner.write_text(json.dumps({"username": "pipeline", "password": password}) + "\n")
+if not pipeline.exists():
+    pipeline.write_text(json.dumps({"PGUSER": "pipeline", "PGPASSWORD": password}) + "\n")
+if not api.exists():
+    api.write_text(json.dumps({"username": "api", "password": secrets.token_urlsafe(32)}) + "\n")
 '
 )
 ```
@@ -252,8 +264,8 @@ vault = pathlib.Path.home() / ".config/stock-prediction/vault"
 A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` has the
 one of the commit, `weekly.yaml` the one that ends in `-training`. Their digests are in the summary of the CI run
 on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). The
-server in `apps/serving/`, `storage.yaml` and `runtime.yaml`, uses the image of `daily.yaml`. Use the same commit
-everywhere: a model has to predict with the features it was trained on.
+server in `apps/serving/`, `storage.yaml`, `runtime.yaml` and `api.yaml`, uses the image of `daily.yaml`. Use
+the same commit everywhere: a model has to predict with the features it was trained on.
 
 ## Serving
 
@@ -264,8 +276,9 @@ The model is served in the namespace `prod`, from the files in `apps/serving/`.
 | `model.yaml` | Says which version of which model runs, for example `mlflow://vn30-return-5d/5` |
 | `storage.yaml` | Teaches KServe the prefix `mlflow://`: a container that downloads the version from MLflow before the server starts |
 | `runtime.yaml` | The server. It uses the image that trained the model, because another version of LightGBM or other features could change the predictions without an error |
-| `credentials.yaml` | The password of the online store, from Vault |
-| `database.yaml` | PostgreSQL `online-store`, a copy of what `daily` writes to R2 |
+| `credentials.yaml` | The passwords of the online store, from Vault |
+| `database.yaml` | PostgreSQL `online-store`, a copy of what `daily` writes to R2, and the schema of the prediction API |
+| `api.yaml` | The prediction API. It reads the online store and asks the model through the Gateway |
 
 To serve another version, change the number in `model.yaml`. The old pod answers until the new one is ready. A version
 that has not passed the gate is refused, and the old pod stays.
@@ -283,10 +296,26 @@ A request with wrong or missing features gets no prediction. This one answers 42
 curl -d '{"instances": [{}]}' -H 'Content-Type: application/json' http://vn30-return-5d-prod.localhost/v1/models/vn30-return-5d:predict
 ```
 
+### Ask for a prediction
+
+```sh
+curl http://api.localhost/predictions/BSR
+```
+
+```json
+{"symbol":"BSR","session":"2026-12-25","prediction":0.04707,"horizon":5,"model_version":5}
+```
+
+404 means the symbol is not among those of the latest session. 502 means the model server refused the features,
+usually because the model and the features do not fit together. 503 means the database or the model server does
+not answer, or there are no features yet. <http://api.localhost/docs> lists the rest.
+
 The online store is the PostgreSQL cluster `online-store` in `prod`, database `store`. It holds a copy of the
-features and predictions that `daily` writes to R2, because one row takes seconds to read from there. It has no
-backup: the next run of `daily` on a trading day fills an empty database again. It starts once Vault has
-`secret/prod/online-store-owner`. To look into it:
+features and predictions that `daily` writes to R2, because one row takes seconds to read from there, and the
+table `prediction_log`, the answers of the prediction API. That table is the only thing there that exists nowhere
+else: until Phase 5 copies it to R2, deleting the database loses the record of the answers. Features and
+predictions have no backup: the next run of `daily` on a trading day fills an empty database again. It starts
+once Vault has `secret/prod/online-store-owner` and `secret/prod/online-store-api`. To look into it:
 
 ```sh
 kubectl --context kind-stock-prediction -n prod exec -it online-store-1 -c postgres -- psql store
@@ -330,7 +359,7 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | `platform/<component>/` | What that Application installs: a Helm chart with its values, or plain manifests |
 | `render.sh` | Prints every manifest Argo CD would apply. CI checks its output |
 | `apps/pipeline/` | The pipelines of the project, with their credentials and permissions |
-| `apps/serving/` | The served model, its runtime, the way it is fetched from MLflow, and the online store |
+| `apps/serving/` | The served model, its runtime, the way it is fetched from MLflow, the online store, and the prediction API |
 
 | Wave | Component | Why then |
 |---|---|---|
