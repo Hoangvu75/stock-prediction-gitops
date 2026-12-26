@@ -49,11 +49,16 @@ spec:
             arguments: {parameters: [{name: command, value: features}]}
         - - {name: predict, template: predict}
         - - {name: publish, template: publish}
+        # Sessions of the past without predictions, because the machine was off or a run failed. Last, so that
+        # they cannot hold up the ones of today.
+        - - {name: published, template: published}
+        - - {name: backfill, template: backfill}
+        - - {name: publish-backfill, template: publish-backfill}
 
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:7b5aa8004c9d62f80d1a4b209a1a4cdf841f2a76@sha256:408851b5800a67ea33f09d1897fb7cdeb1faf53d5b464a798ad950eba6f2bc92
+        image: &image ghcr.io/hoangvu75/stock-prediction:3b7c27f6ea0f07c15cd95c3a312212083d144884@sha256:291308dbc3acfbb665c5e902c30e50879eb22424ecd0c9465531dd65c777d487
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
@@ -110,8 +115,8 @@ spec:
     - name: publish
       retryStrategy: *network
       container:
-        image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
-        command: [sh, -euxc]
+        image: &rclone rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+        command: &shell [sh, -euxc]
         # The same names every time: running a session again replaces its files
         args:
           - |
@@ -123,23 +128,69 @@ spec:
         env:
           - {name: SESSION, value: "{{workflow.parameters.session}}"}
           - {name: FOLDER, value: "stock-prediction-daily/{{workflow.parameters.session}}"}
-          - {name: RCLONE_CONFIG, value: /tmp/rclone.conf}
-          - {name: RCLONE_CONFIG_R2_TYPE, value: s3}
-          - {name: RCLONE_CONFIG_R2_PROVIDER, value: Cloudflare}
-          - {name: RCLONE_CONFIG_R2_ENV_AUTH, value: "true"}
+          - &r2config {name: RCLONE_CONFIG, value: /tmp/rclone.conf}
+          - &r2type {name: RCLONE_CONFIG_R2_TYPE, value: s3}
+          - &r2provider {name: RCLONE_CONFIG_R2_PROVIDER, value: Cloudflare}
+          - &r2auth {name: RCLONE_CONFIG_R2_ENV_AUTH, value: "true"}
           # The token may not look at the bucket itself
-          - {name: RCLONE_CONFIG_R2_NO_CHECK_BUCKET, value: "true"}
-          - name: RCLONE_CONFIG_R2_ENDPOINT
+          - &r2check {name: RCLONE_CONFIG_R2_NO_CHECK_BUCKET, value: "true"}
+          - &r2endpoint
+            name: RCLONE_CONFIG_R2_ENDPOINT
             valueFrom:
               secretKeyRef: {name: r2, key: AWS_ENDPOINT_URL_S3}
-        envFrom:
+        envFrom: &r2
           - secretRef: {name: r2}
-        volumeMounts:
-          - {name: data, mountPath: /data, readOnly: true}
+        volumeMounts: &rcloneMounts
+          - {name: data, mountPath: /data}
           - {name: tmp, mountPath: /tmp}
-        resources:
+        resources: &rcloneResources
           requests: {cpu: 50m, memory: 64Mi}
           limits: {memory: 256Mi}
+        securityContext: *securityContext
+
+    - name: published
+      retryStrategy: *network
+      container:
+        image: *rclone
+        command: *shell
+        args:
+          - |
+            rclone lsf -R --files-only --include '/*/predictions.parquet' r2:stock-prediction-daily >published.txt
+            tail published.txt
+        workingDir: /data
+        env: &r2env [*r2config, *r2type, *r2provider, *r2auth, *r2check, *r2endpoint]
+        envFrom: *r2
+        volumeMounts: *rcloneMounts
+        resources: *rcloneResources
+        securityContext: *securityContext
+
+    - name: backfill
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [backfill, --published, data/published.txt]
+        env:
+          - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: publish-backfill
+      retryStrategy: *network
+      container:
+        image: *rclone
+        command: *shell
+        # The predictions last: a session that has them counts as done
+        args:
+          - |
+            rclone copy --exclude '/*/predictions.parquet' backfill r2:stock-prediction-daily
+            rclone copy --verbose backfill r2:stock-prediction-daily
+        workingDir: /data
+        env: *r2env
+        envFrom: *r2
+        volumeMounts: *rcloneMounts
+        resources: *rcloneResources
         securityContext: *securityContext
 ---
 apiVersion: argoproj.io/v1alpha1

@@ -37,6 +37,35 @@ groups:
 
   - name: pipelines
     rules:
+      # When the last run should have started. Not before the last moment at which it still may, which is
+      # startingDeadlineSeconds in apps/pipeline: a machine that was off catches up until then.
+      # Monday to Friday at 12:00 UTC, until 16:30. On a weekend it is the Friday before.
+      - record: pipeline_expected_timestamp_seconds
+        labels: {template: daily}
+        expr: >-
+          floor(vector(time() - 59400) / 86400) * 86400 + 43200
+          - 86400 * (day_of_week(vector(time() - 59400)) == bool 6)
+          - 172800 * (day_of_week(vector(time() - 59400)) == bool 0)
+      # Saturday at 2:00 UTC, until Sunday 14:00. The first day of Unix time was a Thursday.
+      - record: pipeline_expected_timestamp_seconds
+        labels: {template: weekly}
+        expr: floor(vector(time() - 309600) / 604800) * 604800 + 180000
+      - alert: PipelineDidNotRun
+        # Until the next run. Old workflows are deleted, so there may be none left to compare with.
+        expr: >-
+          max by (namespace, template) (cronworkflow_created_timestamp_seconds)
+          < on (template) group_left () pipeline_expected_timestamp_seconds
+          unless on (namespace, template)
+          (max by (namespace, template) (workflow_created_timestamp_seconds)
+          >= on (template) group_left () pipeline_expected_timestamp_seconds)
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: The pipeline {{ $labels.template }} did not run when it should have
+          description: >-
+            The machine was off, or Argo Workflows did not start it. The next run of daily also predicts the
+            sessions that were missed. Start weekly by hand if a new model should not wait for a week.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
       - alert: PipelineFailed
         # Until a later run succeeds
         expr: >-

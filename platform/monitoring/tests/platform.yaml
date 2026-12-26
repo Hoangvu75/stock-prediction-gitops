@@ -82,6 +82,44 @@ tests:
       - expr: ALERTS{alertname="PipelineFailed", alertstate="firing", template=~"daily|busy"}
         eval_time: 50m
 
+  # Time 0 is a Thursday, 0:00 UTC. daily is due from Monday to Friday at 12:00 and may be late until 16:30,
+  # weekly on Saturday at 2:00 and until Sunday 14:00.
+  - name: A daily pipeline that skips Monday, and a weekly one that starts only on Tuesday
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      - series: 'cronworkflow_created_timestamp_seconds{namespace="pipeline", template="daily"}'
+        values: 0x2200
+      - series: 'cronworkflow_created_timestamp_seconds{namespace="pipeline", template="weekly"}'
+        values: 0x2200
+      # Made on Tuesday, so its first time is still to come
+      - series: 'cronworkflow_created_timestamp_seconds{namespace="other", template="daily"}'
+        values: _x1859 446400x340
+      - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="daily", workflow="thursday"}'
+        values: _x179 43200x2000
+      - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="daily", workflow="friday"}'
+        values: _x539 129600x1600
+      - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday"}'
+        values: _x1979 475200x200
+      - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="weekly", workflow="tuesday"}'
+        values: _x1799 432000x400
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="PipelineDidNotRun"}', eval_time: 11h} # Thursday, not due yet
+      - {expr: 'ALERTS{alertname="PipelineDidNotRun"}', eval_time: 47h} # Friday evening
+      - {expr: 'ALERTS{alertname="PipelineDidNotRun"}', eval_time: 85h} # Sunday
+      - expr: ALERTS{alertname="PipelineDidNotRun", alertstate="firing"}
+        eval_time: 112h # Monday 16:00
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineDidNotRun", alertstate="firing", namespace="pipeline", severity="warning", template="weekly"}', value: 1}
+      - expr: ALERTS{alertname="PipelineDidNotRun", alertstate="firing", template="daily"}
+        eval_time: 113h # Monday 17:00
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineDidNotRun", alertstate="firing", namespace="pipeline", severity="warning", template="daily"}', value: 1}
+      - expr: ALERTS{alertname="PipelineDidNotRun", alertstate="firing"}
+        eval_time: 131h # Tuesday 11:00
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineDidNotRun", alertstate="firing", namespace="pipeline", severity="warning", template="daily"}', value: 1}
+      - {expr: 'ALERTS{alertname="PipelineDidNotRun"}', eval_time: 133h} # Tuesday 13:00
+
   - name: An application that keeps failing in different ways is one alert, and a normal update is none
     interval: 1m
     input_series:
