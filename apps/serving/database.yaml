@@ -1,11 +1,16 @@
-# A copy of what `daily` writes to R2. The operator reads the password from the Secret
-# `online-store-owner`. No backup and no plugin: it is only a copy, and the step `materialize` of the
-# pipeline `daily` fills an empty database again from R2. For the same reason, no Prune=false.
+# A copy of what `daily` writes to R2, and `prediction_log`. The operator reads the passwords from the
+# Secrets `online-store-owner` and `online-store-api`. No backup and no plugin: features and predictions
+# are only a copy, and the step `materialize` of the pipeline `daily` fills an empty database again from
+# R2. `prediction_log` exists only here: until Phase 5 of the project copies it to R2, deleting the
+# database loses the record of the answers.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: online-store
   namespace: prod
+  annotations:
+    # Losing this file in Git must not delete the record of the answers
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   instances: 1 # one node; a replica would share its fate
   enablePDB: false # with one instance it would only block a drain of the node
@@ -16,8 +21,41 @@ spec:
       owner: pipeline
       secret:
         name: online-store-owner
+  managed:
+    # Argo CD compares each list as a whole, so the defaults of the operator are written out here and below
+    roles:
+      # Reads the copy; writes only in schema `api`. Nobody but the pipeline changes the copy.
+      - name: api
+        ensure: present
+        login: true
+        inherit: true
+        connectionLimit: -1
+        inRoles: [pg_read_all_data]
+        passwordSecret:
+          name: online-store-api
+        comment: Reads every table and writes only in schema api
   storage:
     size: 1Gi
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}
+---
+# The existing database `store`. Schema `api` belongs to `api`, so the prediction API can create
+# `prediction_log` there. `retain`: deleting this object must not drop the database.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: online-store
+  namespace: prod
+spec:
+  name: store
+  owner: pipeline
+  cluster:
+    name: online-store
+  schemas:
+    - {name: api, owner: api, ensure: present}
+  # The operator revoked CONNECT from PUBLIC when it created `store`
+  permissions:
+    connect:
+      - {name: api, type: grant}
+  databaseReclaimPolicy: retain

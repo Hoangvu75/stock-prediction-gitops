@@ -1,0 +1,97 @@
+# Answers with the prediction of a symbol. It reads the features from the online store and asks the
+# model through the Gateway, which will share the calls between two versions during a canary.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prediction-api
+  namespace: prod
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # the old pod answers until the new one is ready
+  selector:
+    matchLabels: {app.kubernetes.io/name: prediction-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: prediction-api}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: ghcr.io/hoangvu75/stock-prediction:b7d2cbc9c4f828b965f8001157cf594ca2da9475@sha256:32ea27932562359f0cf0cab51e9788ca24c36d3ac5a1dba38cf412a8d5ea0afb
+          command: [stock-prediction]
+          args:
+            - api
+            - --model-url=http://cilium-gateway-public.gateway.svc:8080
+            - --model-host=vn30-return-5d-prod.localhost
+            - --model-name=vn30-return-5d
+            - --port=8080
+          env:
+            - {name: PGHOST, value: online-store-rw.prod.svc}
+            - {name: PGDATABASE, value: store}
+            - {name: PGSSLMODE, value: require}
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: {name: online-store-api, key: username}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: online-store-api, key: password}
+          ports:
+            - {name: http, containerPort: 8080}
+          # It waits for the database, and that may take a minute
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          # The Gateway needs a moment to notice that this pod is about to stop
+          lifecycle: {preStop: {sleep: {seconds: 5}}}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 50m, memory: 200Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prediction-api
+  namespace: prod
+spec:
+  selector: {app.kubernetes.io/name: prediction-api}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: prediction-api
+  namespace: prod
+spec:
+  parentRefs:
+    - {name: public, namespace: gateway}
+  hostnames: [api.localhost]
+  rules:
+    - backendRefs:
+        - {name: prediction-api, port: 80}
