@@ -2,32 +2,29 @@ apiVersion: serving.kserve.io/v1alpha1
 kind: ServingRuntime
 metadata:
   name: mlflow
-  namespace: prod
-  annotations:
-    # It moves to the Application model-prod next. Without this, Argo CD would delete it here first.
-    argocd.argoproj.io/sync-options: Prune=false
+  namespace: {{ .Release.Namespace }}
 spec:
   supportedModelFormats:
     - {name: mlflow, version: "3", autoSelect: true}
   protocolVersions: [v1]
   containers:
     - name: kserve-container
-      image: ghcr.io/hoangvu75/stock-prediction:b7d2cbc9c4f828b965f8001157cf594ca2da9475@sha256:32ea27932562359f0cf0cab51e9788ca24c36d3ac5a1dba38cf412a8d5ea0afb
+      image: {{ .Values.image }}
       command: [stock-prediction]
-      args: [serve, "--name={{.Name}}", --model-dir=/mnt/models, --port=8080]
+      args: [serve, "--name={{"{{.Name}}"}}", --model-dir=/mnt/models, --port=8080]
       ports:
         - {name: http1, containerPort: 8080}
       env:
         # LightGBM would otherwise start one thread per core of the node for a request of a few rows.
         - {name: OMP_NUM_THREADS, value: "1"}
       startupProbe:
-        httpGet: {path: "/v1/models/{{.Name}}", port: 8080}
+        httpGet: {path: "/v1/models/{{"{{.Name}}"}}", port: 8080}
         periodSeconds: 2
         failureThreshold: 60
       readinessProbe:
-        httpGet: {path: "/v1/models/{{.Name}}", port: 8080}
+        httpGet: {path: "/v1/models/{{"{{.Name}}"}}", port: 8080}
       livenessProbe:
-        httpGet: {path: "/v1/models/{{.Name}}", port: 8080}
+        httpGet: {path: "/v1/models/{{"{{.Name}}"}}", port: 8080}
       # The Gateway needs a moment to notice that this pod is about to stop
       lifecycle: {preStop: {sleep: {seconds: 5}}}
       volumeMounts:

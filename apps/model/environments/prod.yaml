@@ -1,0 +1,3 @@
+environment: prod
+# A pull request that changes this line deploys that version to prod. It must have passed in staging before.
+version: 5

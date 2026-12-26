@@ -13,7 +13,15 @@ helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/ >
 for directory in bootstrap/applications platform/*/ apps/*/; do
   directory=${directory%/}
   echo "---"
-  if [ -f "$directory/Chart.yaml" ]; then
+  if [ -d "$directory/environments" ]; then
+    # One Application per file: model-staging in staging, model-prod in prod
+    for values in "$directory"/environments/*.yaml; do
+      environment=$(basename "$values" .yaml)
+      echo "---"
+      helm template "model-$environment" "$directory" --namespace "$environment" \
+        --values "$values" --include-crds
+    done
+  elif [ -f "$directory/Chart.yaml" ]; then
     helm dependency build "$directory" >&2
     helm template "$(basename "$directory")" "$directory" --include-crds
   elif [ -f "$directory/kustomization.yaml" ]; then

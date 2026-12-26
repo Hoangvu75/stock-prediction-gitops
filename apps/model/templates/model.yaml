@@ -1,11 +1,8 @@
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: vn30-return-5d
-  namespace: prod
-  annotations:
-    # It moves to the Application model-prod next. Without this, Argo CD would delete it here first.
-    argocd.argoproj.io/sync-options: Prune=false
+  name: {{ .Values.model }}
+  namespace: {{ .Release.Namespace }}
 spec:
   predictor:
     minReplicas: 1
@@ -16,4 +13,5 @@ spec:
       runtime: mlflow
       # The version that is served. Only this changes: with a new `name` of the predictor, KServe deletes the
       # old pod before the new one is ready.
-      storageUri: "mlflow://vn30-return-5d/5"
+      {{- $version := required "set it in environments/<environment>.yaml, and render with --values" .Values.version }}
+      storageUri: "mlflow://{{ .Values.model }}/{{ $version }}"

@@ -4,7 +4,7 @@ metadata:
   name: serving
   namespace: argocd
   annotations:
-    # Needs KServe, MLflow and CloudNativePG
+    # Needs KServe, MLflow and CloudNativePG; the model comes after it
     argocd.argoproj.io/sync-wave: "9"
 spec:
   project: default

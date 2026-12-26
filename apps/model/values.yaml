@@ -1,0 +1,3 @@
+# The same commit as in apps/pipeline and apps/serving
+image: ghcr.io/hoangvu75/stock-prediction:ce906c4174298ebb6ba1e14a1ab2614909eb54bf@sha256:2269373f98b59ac00316831547edfdb3d349c125a6887fdf43d4ed80b3cc7c10
+model: vn30-return-5d
