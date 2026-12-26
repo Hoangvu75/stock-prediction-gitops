@@ -1,0 +1,46 @@
+{{- $environment := required "set it in environments/<environment>.yaml, and render with --values" .Values.environment }}
+{{- $version := printf "--version=%v" .Values.version }}
+{{- $host := printf "--model-host=%s-%s.localhost" .Values.model $environment }}
+{{- $server := list "--model-url=http://cilium-gateway-public.gateway.svc:8080" $host "--timeout=300" }}
+{{- if eq $environment "staging" }}
+# Compares what the server answers with the model run directly, and writes the verdict to MLflow
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: smoke-test
+  # The Secret r2, with the token for the features, is there
+  namespace: pipeline
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    # The log of the last run stays until the next one starts
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  {{- $args := concat (list "smoke-test" $version "--source=s3://stock-prediction-daily") $server }}
+  {{- include "model.job" (dict "image" .Values.image "args" $args "secret" "r2") | nindent 2 }}
+{{- else }}
+# If it fails, Argo CD changes nothing and the running version stays
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: check-staging
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  {{- $args := list "check-staging" $version }}
+  {{- include "model.job" (dict "image" .Values.image "args" $args) | nindent 2 }}
+---
+# The alias `champion` follows what is really served. `daily` predicts with it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: promote
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  {{- $args := concat (list "promote" $version) $server }}
+  {{- include "model.job" (dict "image" .Values.image "args" $args) | nindent 2 }}
+{{- end }}

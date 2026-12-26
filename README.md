@@ -188,8 +188,8 @@ argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/
 | `train` | Trains a model on it and registers a new version in MLflow | MLflow does not answer |
 | `gate` | Checks the new version | The version is not good enough. The champion stays, so nothing is urgent |
 
-Nothing changes for the predictions until somebody makes the new version the champion with
-`stock-prediction promote`. To run it by hand:
+Nothing changes for the predictions until a pull request here deploys that version to staging, and then
+another to prod. See [Serving](#serving). To run `weekly` by hand:
 
 ```sh
 argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/weekly --watch
@@ -264,27 +264,52 @@ if not api.exists():
 A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` has the
 one of the commit, `weekly.yaml` the one that ends in `-training`. Their digests are in the summary of the CI run
 on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). The
-server in `apps/serving/`, `storage.yaml`, `runtime.yaml` and `api.yaml`, uses the image of `daily.yaml`. Use
-the same commit everywhere: a model has to predict with the features it was trained on.
+server in `apps/serving/`, `storage.yaml` and `api.yaml`, and the runtime and jobs in `apps/model/`, use the
+image of `daily.yaml`. Use the same commit everywhere: a model has to predict with the features it was
+trained on.
 
 ## Serving
 
-The model is served in the namespace `prod`, from the files in `apps/serving/`.
+The model is served in `staging` and in `prod`. The version of each is one line in Git.
 
 | File | Does |
 |---|---|
-| `model.yaml` | Says which version of which model runs, for example `mlflow://vn30-return-5d/5` |
-| `storage.yaml` | Teaches KServe the prefix `mlflow://`: a container that downloads the version from MLflow before the server starts |
-| `runtime.yaml` | The server. It uses the image that trained the model, because another version of LightGBM or other features could change the predictions without an error |
-| `credentials.yaml` | The passwords of the online store, from Vault |
-| `database.yaml` | PostgreSQL `online-store`, a copy of what `daily` writes to R2, and the schema of the prediction API |
-| `api.yaml` | The prediction API. It reads the online store and asks the model through the Gateway |
+| `apps/model/environments/staging.yaml` | The version that staging serves |
+| `apps/model/environments/prod.yaml` | The version that prod serves |
+| `apps/model/templates/runtime.yaml` | The server. It uses the image that trained the model, because another version of LightGBM or other features could change the predictions without an error |
+| `apps/model/templates/model.yaml` | The InferenceService. It loads `mlflow://vn30-return-5d/<version>` |
+| `apps/model/templates/jobs.yaml` | smoke-test, check-staging and promote, as hooks of Argo CD |
+| `apps/serving/storage.yaml` | Teaches KServe the prefix `mlflow://`: a container that downloads the version from MLflow before the server starts |
+| `apps/serving/credentials.yaml` | The passwords of the online store, from Vault |
+| `apps/serving/database.yaml` | PostgreSQL `online-store`, a copy of what `daily` writes to R2, and the schema of the prediction API |
+| `apps/serving/api.yaml` | The prediction API. It reads the online store and asks the model through the Gateway |
 
-To serve another version, change the number in `model.yaml`. The old pod answers until the new one is ready. A version
-that has not passed the gate is refused, and the old pod stays.
+To bring a version to production, change one line and merge, twice:
 
-For now `stock-prediction promote` and `model.yaml` know nothing of each other: the daily pipeline predicts with the
-champion in MLflow, and the server with the version in Git.
+1. `version` in `staging.yaml`. The job `smoke-test` then sends the features of the latest session to the server in
+   staging and compares each answer with the model run directly. It writes the verdict to MLflow as the tag `staging`.
+2. `version` in `prod.yaml`. The job `check-staging` runs before anything changes: without a passed gate and a passed
+   `staging`, Argo CD stops and the running version stays. Then the old pod answers until the new one is ready, and
+   the job `promote` moves the alias `champion`, with which `daily` predicts.
+
+To roll back, revert the last pull request for `prod.yaml`. The older version has its tags already, so nothing has to
+be tested again.
+
+When a version does not arrive, the old one still answers, and one of these logs says why. The first is for a server
+that does not start, for example because the version has not passed the gate:
+
+```sh
+kubectl --context kind-stock-prediction -n staging logs -c storage-initializer \
+  -l serving.kserve.io/inferenceservice=vn30-return-5d
+kubectl --context kind-stock-prediction -n pipeline logs job/smoke-test
+kubectl --context kind-stock-prediction -n prod logs job/check-staging
+kubectl --context kind-stock-prediction -n prod logs job/promote
+```
+
+Argo CD tries again for about half an hour, each time with the newest commit. So prod goes on by itself when staging
+passes in the meantime. After that, press **Sync** on <http://argocd.localhost>.
+
+This says which version answers:
 
 ```sh
 curl http://vn30-return-5d-prod.localhost/v1/models/vn30-return-5d
@@ -359,7 +384,8 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | `platform/<component>/` | What that Application installs: a Helm chart with its values, or plain manifests |
 | `render.sh` | Prints every manifest Argo CD would apply. CI checks its output |
 | `apps/pipeline/` | The pipelines of the project, with their credentials and permissions |
-| `apps/serving/` | The served model, its runtime, the way it is fetched from MLflow, the online store, and the prediction API |
+| `apps/model/` | The served model in staging and in prod. The version of each is one line |
+| `apps/serving/` | The way the model is fetched from MLflow, the online store, and the prediction API |
 
 | Wave | Component | Why then |
 |---|---|---|
@@ -377,7 +403,9 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | 7 | Argo Workflows | Nothing before the pipelines needs it |
 | 7 | KServe | Needs the Gateway; the model comes after it |
 | 8 | The pipelines | Need Argo Workflows and MLflow |
-| 9 | The served model | Needs KServe and MLflow |
+| 9 | Serving: fetching the model, the online store, the prediction API | Needs KServe, MLflow and CloudNativePG |
+| 10 | The model in staging | Needs serving |
+| 11 | The model in prod | After staging, because check-staging needs its verdict |
 
 ## Change something
 
@@ -397,5 +425,5 @@ Object storage is not in the cluster: it is Cloudflare R2, managed in
 
 - **No secrets here**, not even encrypted ones. They live in Vault and reach the cluster through the
 Vault Secrets Operator.
-- **Models are released by pull request.** The training pipeline opens a PR that changes the model
-version; reverting that commit rolls the model back.
+- **Models are released by pull request.** First staging, then prod. Reverting the last pull request
+rolls the model back.
