@@ -31,8 +31,8 @@ groups:
         annotations:
           summary: Vault is sealed or does not run
           description: >-
-            Applications keep the secrets they have, but get no new ones. After a restart of the machine, run
-            ./bootstrap/up.sh.
+            Applications keep the secrets they have, but get no new ones. The service that opens Vault
+            after a restart did not. Run ./bootstrap/up.sh.
           runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#create-the-cluster
 
   - name: pipelines

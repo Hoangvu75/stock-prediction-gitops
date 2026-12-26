@@ -27,8 +27,14 @@ kubectl --context kind-stock-prediction -n argocd get secret argocd-initial-admi
   -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-After a reboot, start Docker and run the script again: Vault is sealed every time it starts, and the
-script opens it.
+After a reboot, start Docker. Vault is sealed every time it starts, and a service of your Linux user opens it
+within a minute. `up.sh` installs that service. It uses the key file below, so the key never enters the cluster:
+
+```sh
+journalctl --user -u stock-prediction-vault-unseal --since today
+```
+
+Running `./bootstrap/up.sh` again does the same by hand.
 
 To start over, delete the cluster, declare the [restore](#restore) of the database and run the script
 again. Everything else inside the cluster is lost; the script loads the secrets from your files again.
@@ -386,7 +392,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 
 | Alert | Fires after | What to do |
 |---|---|---|
-| `VaultSealed` | 5 minutes | Run `./bootstrap/up.sh` |
+| `VaultSealed` | 5 minutes | The service that opens it did not. Run `./bootstrap/up.sh` |
 | `PipelineFailed` | At once, until a later run succeeds | Read the log of the red step on <http://workflows.localhost> |
 | `PipelineDidNotRun` | After the last moment at which it could still start, until the next run | `daily`: nothing, the next run fills the gap. `weekly`: start it by hand, or wait a week |
 | `DatabaseBackupStopped` | 10 minutes | Read `kubectl -n mlflow logs mlflow-db-1 -c plugin-barman-cloud` |
@@ -410,6 +416,7 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | Path | Contents |
 |---|---|
 | `bootstrap/up.sh`, `bootstrap/kind.yaml` | Creates the cluster and hands it over to Argo CD |
+| `bootstrap/vault-unseal.sh` | Opens Vault after every restart, as a service of your Linux user |
 | `bootstrap/vault.sh` | Opens Vault, sets it up and loads missing secrets. `up.sh` runs it; `vault-configure.sh` is its part inside the pod |
 | `bootstrap/root.yaml` | The one Application applied by hand. It installs the others |
 | `bootstrap/applications/` | One Application per component, with its sync wave |

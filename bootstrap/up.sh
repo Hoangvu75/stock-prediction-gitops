@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Creates the cluster and hands it over to Argo CD. Safe to run again, and after a reboot it starts
-# the cluster and opens Vault.
+# Creates the cluster and hands it over to Argo CD. Safe to run again: it starts a cluster that is
+# stopped and opens Vault.
 #
 # Only what Argo CD itself needs is installed here: a network, and Argo CD. It is rendered from the
 # same files that Argo CD syncs afterwards, so every version is written down once.
@@ -71,3 +71,10 @@ fi
 
 step "Vault: Argo CD waits here until it is open"
 bootstrap/vault.sh
+
+step "Vault: open it by itself after a restart"
+if systemctl --user show-environment >/dev/null 2>&1; then
+  bootstrap/vault-unseal.sh install
+else
+  echo "skipped, because this machine has no systemd. Run this script again after every reboot"
+fi
