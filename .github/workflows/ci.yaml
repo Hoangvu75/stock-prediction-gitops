@@ -63,7 +63,7 @@ jobs:
           gunzip -c argo.gz > "$RUNNER_TEMP/argo"
           chmod +x "$RUNNER_TEMP/argo"
       # The cluster accepts a workflow with a mistake, and it fails only when it runs
-      - run: '"$RUNNER_TEMP/argo" lint --offline apps/pipeline/daily.yaml'
+      - run: '"$RUNNER_TEMP/argo" lint --offline apps/pipeline/*.yaml'
 
   secrets:
     runs-on: ubuntu-24.04

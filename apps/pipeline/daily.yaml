@@ -53,7 +53,7 @@ spec:
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:404ec167f8f0332ac42e0f9c54066efb7dc55805@sha256:fd6fa2facc6ec3c07ed717ba10276199abb2c1c04a9b19fcf8617057f5d65278
+        image: &image ghcr.io/hoangvu75/stock-prediction:7b5aa8004c9d62f80d1a4b209a1a4cdf841f2a76@sha256:408851b5800a67ea33f09d1897fb7cdeb1faf53d5b464a798ad950eba6f2bc92
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
