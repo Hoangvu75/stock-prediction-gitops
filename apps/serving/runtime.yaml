@@ -9,7 +9,7 @@ spec:
   protocolVersions: [v1]
   containers:
     - name: kserve-container
-      image: ghcr.io/hoangvu75/stock-prediction:d4855e79c26a43db7a6159bb719262ed1a70bbfd@sha256:54f3970ba01cf625c9478262a00ceef9504eea1fb535e0b78b8733a01e3e4a6c
+      image: ghcr.io/hoangvu75/stock-prediction:8b1d637399bc9177e3b7a01db25fd3c9aa9d2939@sha256:01548f0665c03caa5a9f0ede7c72af9c88b330e57fc02ed1127842cd04189658
       command: [stock-prediction]
       args: [serve, "--name={{.Name}}", --model-dir=/mnt/models, --port=8080]
       ports:

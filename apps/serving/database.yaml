@@ -1,0 +1,23 @@
+# A copy of what `daily` writes to R2. The operator reads the password from the Secret
+# `online-store-owner`. No backup and no plugin: it is only a copy, and the step `materialize` of the
+# pipeline `daily` fills an empty database again from R2. For the same reason, no Prune=false.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: online-store
+  namespace: prod
+spec:
+  instances: 1 # one node; a replica would share its fate
+  enablePDB: false # with one instance it would only block a drain of the node
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202612210809-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
+  bootstrap:
+    initdb:
+      database: store
+      owner: pipeline
+      secret:
+        name: online-store-owner
+  storage:
+    size: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
