@@ -3,6 +3,6 @@ environment: prod
 version: 5
 # To try another version on a part of the calls first, add this block. `traffic` is that part in percent, and
 # `version` answers the rest. For all calls, change `version` and remove the block in one pull request.
-canary:
-  version: 3
-  traffic: 10
+# canary:
+#   version: 3
+#   traffic: 10
