@@ -9,6 +9,9 @@ argo-workflows:
     rbac:
       create: false # apps/pipeline has its own
   controller:
+    # Only what is a WorkflowTemplate in Git may run, with other parameters at most. Otherwise anybody who
+    # reaches the page could start a pod that reads the secrets of the pipelines.
+    workflowRestrictions: {templateReferencing: Strict}
     metricsConfig:
       enabled: true
     resources:
@@ -23,8 +26,8 @@ argo-workflows:
       readOnlyRootFilesystem: true
       capabilities: {drop: [ALL]}
   server:
-    # No login, because only this machine can reach the page. So it can only look, and in one namespace:
-    # templates/server.yaml has its rights. The ones of the chart would let the page start any pod.
+    # No login, because only this machine can reach the page. So it can start and stop the pipelines of one
+    # namespace, and change nothing else: templates/server.yaml has its rights.
     authModes: [server]
     rbac:
       create: false

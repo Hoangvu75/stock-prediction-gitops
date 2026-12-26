@@ -22,25 +22,26 @@ kind: Namespace
 metadata:
   name: pipeline
 ---
-# The page shows this namespace, and changes nothing. Not in apps/pipeline, which comes after the page is
-# healthy: without these rights it never is.
+# The page shows this namespace, starts pipelines (create) and stops them (patch). Not in apps/pipeline, which
+# comes after the page is healthy: without these rights it never is.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: viewer
+  name: page
   namespace: pipeline
 rules:
   - apiGroups: [argoproj.io]
     resources: [workflows, workflowtemplates, cronworkflows, workfloweventbindings, eventsources, sensors]
     verbs: [get, list, watch]
+  - {apiGroups: [argoproj.io], resources: [workflows], verbs: [create, patch]}
   - {apiGroups: [""], resources: [pods, events], verbs: [get, list, watch]}
   - {apiGroups: [""], resources: [pods/log], verbs: [get, list]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: viewer
+  name: page
   namespace: pipeline
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: viewer}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: page}
 subjects:
   - {kind: ServiceAccount, name: argo-workflows-server, namespace: argo-workflows}

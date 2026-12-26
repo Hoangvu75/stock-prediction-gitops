@@ -145,8 +145,12 @@ backup is safe.
 
 ## Pipelines
 
-Open <http://workflows.localhost>. The page has no login and can only look. Pipelines are defined in
-`apps/pipeline/` and run in the namespace `pipeline`.
+Open <http://workflows.localhost>. Pipelines are defined in `apps/pipeline/` and run in the namespace
+`pipeline`.
+
+The page has no login. It can submit, resubmit, stop and terminate a pipeline, but not delete or change one. It
+refuses **Retry**, which has to delete pods: use **Resubmit**. The controller runs only what is a WorkflowTemplate in
+Git, so nobody can start a pod of their own there.
 
 `daily` runs at 19:00 Vietnam time from Monday to Friday. If the machine was off, it runs once the machine is back,
 until 23:30. That does not work before the first run on schedule, nor right after a change of the schedule.
