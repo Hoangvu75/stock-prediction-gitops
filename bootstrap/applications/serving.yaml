@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: serving
+  namespace: argocd
+  annotations:
+    # Needs KServe and MLflow
+    argocd.argoproj.io/sync-wave: "9"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Hoangvu75/stock-prediction-gitops
+    targetRevision: main
+    path: apps/serving
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: prod
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    # About half an hour, because one Application may need definitions that another one brings
+    retry: {limit: 12, refresh: true, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}
+    # No ServerSideApply, as for the pipelines
+    syncOptions: [CreateNamespace=true]

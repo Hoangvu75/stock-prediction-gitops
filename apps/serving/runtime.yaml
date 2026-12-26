@@ -1,0 +1,42 @@
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  name: mlflow
+  namespace: prod
+spec:
+  supportedModelFormats:
+    - {name: mlflow, version: "3", autoSelect: true}
+  protocolVersions: [v1]
+  containers:
+    - name: kserve-container
+      image: ghcr.io/hoangvu75/stock-prediction:d4855e79c26a43db7a6159bb719262ed1a70bbfd@sha256:54f3970ba01cf625c9478262a00ceef9504eea1fb535e0b78b8733a01e3e4a6c
+      command: [stock-prediction]
+      args: [serve, "--name={{.Name}}", --model-dir=/mnt/models, --port=8080]
+      ports:
+        - {name: http1, containerPort: 8080}
+      env:
+        # LightGBM would otherwise start one thread per core of the node for a request of a few rows.
+        - {name: OMP_NUM_THREADS, value: "1"}
+      startupProbe:
+        httpGet: {path: "/v1/models/{{.Name}}", port: 8080}
+        periodSeconds: 2
+        failureThreshold: 60
+      readinessProbe:
+        httpGet: {path: "/v1/models/{{.Name}}", port: 8080}
+      livenessProbe:
+        httpGet: {path: "/v1/models/{{.Name}}", port: 8080}
+      # The Gateway needs a moment to notice that this pod is about to stop
+      lifecycle: {preStop: {sleep: {seconds: 5}}}
+      volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+      resources:
+        requests: {cpu: 50m, memory: 300Mi}
+        limits: {memory: 768Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}
+        runAsNonRoot: true
+        runAsUser: 10001
+  volumes:
+    - {name: tmp, emptyDir: {}}

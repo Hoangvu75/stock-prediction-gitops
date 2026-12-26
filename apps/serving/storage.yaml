@@ -1,0 +1,27 @@
+# Fetches mlflow:// models. KServe appends the URI and /mnt/models to the command.
+apiVersion: serving.kserve.io/v1alpha1
+kind: ClusterStorageContainer
+metadata:
+  name: mlflow
+spec:
+  supportedUriFormats:
+    - {prefix: "mlflow://"}
+  workloadType: initContainer
+  container:
+    name: storage-initializer
+    image: ghcr.io/hoangvu75/stock-prediction:d4855e79c26a43db7a6159bb719262ed1a70bbfd@sha256:54f3970ba01cf625c9478262a00ceef9504eea1fb535e0b78b8733a01e3e4a6c
+    command: [stock-prediction, fetch-model]
+    env:
+      - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+      # The init container cannot mount a volume of its own, so temporary files go to /mnt/models.
+      - {name: TMPDIR, value: /mnt/models}
+      - {name: HOME, value: /mnt/models}
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 512Mi}
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+      runAsNonRoot: true
+      runAsUser: 10001

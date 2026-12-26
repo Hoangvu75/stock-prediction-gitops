@@ -1,0 +1,9 @@
+dependencies:
+- name: kserve-crd
+  repository: oci://ghcr.io/kserve/charts
+  version: v0.21.0
+- name: kserve-resources
+  repository: oci://ghcr.io/kserve/charts
+  version: v0.21.0
+digest: sha256:d945c22e62ac6b42323c1febd7c61ee73162c10838f63a8e0d5e7497435306bd
+generated: "2026-12-26T13:08:25.420122132+07:00"

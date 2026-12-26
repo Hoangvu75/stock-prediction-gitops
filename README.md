@@ -4,9 +4,9 @@ Desired state of the Kubernetes cluster that runs
 [stock-prediction](https://github.com/Hoangvu75/stock-prediction). Argo CD syncs this repository;
 nobody applies manifests by hand.
 
-> **Status:** Phase 3 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
+> **Status:** Phase 4 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
 > (Vietnamese) is in progress. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup,
-> MLflow, monitoring, and Argo Workflows with a daily and a weekly pipeline.
+> MLflow, monitoring, Argo Workflows with a daily and a weekly pipeline, and KServe.
 
 ## Create the cluster
 
@@ -227,8 +227,35 @@ rm key key.pub
 
 A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` has the
 one of the commit, `weekly.yaml` the one that ends in `-training`. Their digests are in the summary of the CI run
-on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). Use the same
-commit in both files: a model has to predict with the features it was trained on.
+on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). The
+server in `apps/serving/`, `storage.yaml` and `runtime.yaml`, uses the image of `daily.yaml`. Use the same commit
+everywhere: a model has to predict with the features it was trained on.
+
+## Serving
+
+The model is served in the namespace `prod`, from the files in `apps/serving/`.
+
+| File | Does |
+|---|---|
+| `model.yaml` | Says which version of which model runs, for example `mlflow://vn30-return-5d/5` |
+| `storage.yaml` | Teaches KServe the prefix `mlflow://`: a container that downloads the version from MLflow before the server starts |
+| `runtime.yaml` | The server. It uses the image that trained the model, because another version of LightGBM or other features could change the predictions without an error |
+
+To serve another version, change the number in `model.yaml`. The old pod answers until the new one is ready. A version
+that has not passed the gate is refused, and the old pod stays.
+
+For now `stock-prediction promote` and `model.yaml` know nothing of each other: the daily pipeline predicts with the
+champion in MLflow, and the server with the version in Git.
+
+```sh
+curl http://vn30-return-5d-prod.localhost/v1/models/vn30-return-5d
+```
+
+A request with wrong or missing features gets no prediction. This one answers 422 and lists what is missing:
+
+```sh
+curl -d '{"instances": [{}]}' -H 'Content-Type: application/json' http://vn30-return-5d-prod.localhost/v1/models/vn30-return-5d:predict
+```
 
 ## Monitoring
 
@@ -268,6 +295,7 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | `platform/<component>/` | What that Application installs: a Helm chart with its values, or plain manifests |
 | `render.sh` | Prints every manifest Argo CD would apply. CI checks its output |
 | `apps/pipeline/` | The pipelines of the project, with their credentials and permissions |
+| `apps/serving/` | The served model, its runtime and the way it is fetched from MLflow |
 
 | Wave | Component | Why then |
 |---|---|---|
@@ -283,7 +311,9 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | 7 | MLflow and its database | Needs both operators |
 | 7 | Monitoring: Prometheus, Alertmanager, Grafana | Nothing waits for it |
 | 7 | Argo Workflows | Nothing before the pipelines needs it |
+| 7 | KServe | Needs the Gateway; the model comes after it |
 | 8 | The pipelines | Need Argo Workflows and MLflow |
+| 9 | The served model | Needs KServe and MLflow |
 
 ## Change something
 

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: kserve-platform
+version: 0.0.0
+dependencies:
+  - name: kserve-crd
+    version: v0.21.0
+    repository: oci://ghcr.io/kserve/charts
+  - name: kserve-resources
+    version: v0.21.0
+    repository: oci://ghcr.io/kserve/charts

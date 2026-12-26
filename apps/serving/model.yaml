@@ -1,0 +1,16 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: vn30-return-5d
+  namespace: prod
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    automountServiceAccountToken: false
+    model:
+      modelFormat: {name: mlflow}
+      runtime: mlflow
+      # The version that is served. Only this changes: with a new `name` of the predictor, KServe deletes the
+      # old pod before the new one is ready.
+      storageUri: "mlflow://vn30-return-5d/5"
