@@ -3,6 +3,9 @@ kind: ServingRuntime
 metadata:
   name: mlflow
   namespace: prod
+  annotations:
+    # It moves to the Application model-prod next. Without this, Argo CD would delete it here first.
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   supportedModelFormats:
     - {name: mlflow, version: "3", autoSelect: true}
