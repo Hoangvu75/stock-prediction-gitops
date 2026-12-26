@@ -107,7 +107,7 @@
       "id": 2,
       "type": "stat",
       "title": "Vault",
-      "description": "After a restart of the machine it is sealed until ./bootstrap/up.sh runs",
+      "description": "Sealed after every restart, until a service on this machine opens it within a minute",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
