@@ -162,6 +162,11 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `validate`, `features` | Checks the prices and computes the features | A rule is broken. The log names the symbol and the day |
 | `predict` | Predicts with the champion from MLflow | MLflow has no champion or does not answer |
 | `publish` | Copies prices, features and predictions to `stock-prediction-daily/<session>/` in R2 | R2 refuses the token |
+| `published` | Lists the sessions that have predictions in R2 | R2 refuses the token |
+| `backfill` | Predicts the sessions without them, each with the version that was the champion that evening | No version was the champion then, see the tag `champion_since` in MLflow |
+| `publish-backfill` | Copies those to R2 as well | R2 refuses the token |
+
+So after days with the machine off, there is nothing to do: the next run fills the gap, however long it is.
 
 To run it by hand, for example after a failure, use the [`argo`](https://github.com/argoproj/argo-workflows/releases)
 command. Running a session again replaces its files.
@@ -237,6 +242,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 |---|---|---|
 | `VaultSealed` | 5 minutes | Run `./bootstrap/up.sh` |
 | `PipelineFailed` | At once, until a later run succeeds | Read the log of the red step on <http://workflows.localhost> |
+| `PipelineDidNotRun` | After the last moment at which it could still start, until the next run | `daily`: nothing, the next run fills the gap. `weekly`: start it by hand, or wait a week |
 | `DatabaseBackupStopped` | 10 minutes | Read `kubectl -n mlflow logs mlflow-db-1 -c plugin-barman-cloud` |
 | `DatabaseBackupTooOld` | 30 hours without a full backup | See [Backup](#backup) |
 | `ApplicationNotAsInGit` | 15 minutes | Open the application in Argo CD |

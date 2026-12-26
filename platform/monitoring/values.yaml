@@ -77,9 +77,25 @@ kube-prometheus-stack:
                   each:
                     type: Gauge
                     gauge: {path: [status, finishedAt], nilIsZero: true}
+                - name: created_timestamp_seconds
+                  help: When the workflow was created
+                  each:
+                    type: Gauge
+                    gauge: {path: [metadata, creationTimestamp]}
+            - groupVersionKind: {group: argoproj.io, version: v1alpha1, kind: CronWorkflow}
+              metricNamePrefix: cronworkflow
+              labelsFromPath:
+                namespace: [metadata, namespace]
+                template: [spec, workflowSpec, workflowTemplateRef, name]
+              metrics:
+                - name: created_timestamp_seconds
+                  help: When the schedule was created
+                  each:
+                    type: Gauge
+                    gauge: {path: [metadata, creationTimestamp]}
     rbac:
       extraRules:
-        - {apiGroups: [argoproj.io], resources: [workflows], verbs: [list, watch]}
+        - {apiGroups: [argoproj.io], resources: [workflows, cronworkflows], verbs: [list, watch]}
     resources:
       requests: {cpu: 10m, memory: 64Mi}
       limits: {memory: 256Mi}
