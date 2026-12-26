@@ -70,6 +70,7 @@ kube-prometheus-stack:
                 namespace: [metadata, namespace]
                 workflow: [metadata, name]
                 template: [spec, workflowTemplateRef, name]
+                entrypoint: [spec, entrypoint] # only set when somebody chose it
                 phase: [status, phase]
               metrics:
                 - name: finished_timestamp_seconds
