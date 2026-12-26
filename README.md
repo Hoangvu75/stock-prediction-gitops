@@ -275,7 +275,7 @@ The model is served in `staging` and in `prod`. The version of each is one line 
 | File | Does |
 |---|---|
 | `apps/model/environments/staging.yaml` | The version that staging serves |
-| `apps/model/environments/prod.yaml` | The version that prod serves |
+| `apps/model/environments/prod.yaml` | The version that prod serves, and the [canary](#try-a-version-on-a-part-of-the-calls) if there is one |
 | `apps/model/templates/runtime.yaml` | The server. It uses the image that trained the model, because another version of LightGBM or other features could change the predictions without an error |
 | `apps/model/templates/model.yaml` | The InferenceService. It loads `mlflow://vn30-return-5d/<version>` |
 | `apps/model/templates/jobs.yaml` | smoke-test, check-staging and promote, as hooks of Argo CD |
@@ -287,10 +287,14 @@ The model is served in `staging` and in `prod`. The version of each is one line 
 To bring a version to production, change one line and merge, twice:
 
 1. `version` in `staging.yaml`. The job `smoke-test` then sends the features of the latest session to the server in
-   staging and compares each answer with the model run directly. It writes the verdict to MLflow as the tag `staging`.
+   staging and compares each answer with the model run directly. It writes the verdict to MLflow as the tag `staging`,
+   and records that the image passed as well.
 2. `version` in `prod.yaml`. The job `check-staging` runs before anything changes: without a passed gate and a passed
    `staging`, Argo CD stops and the running version stays. Then the old pod answers until the new one is ready, and
    the job `promote` moves the alias `champion`, with which `daily` predicts.
+
+A new image of the model server needs no second pull request. Staging and prod get it together, and `check-staging`
+holds prod back until `smoke-test` has passed with it.
 
 To roll back, revert the last pull request for `prod.yaml`. The older version has its tags already, so nothing has to
 be tested again.
@@ -302,7 +306,7 @@ that does not start, for example because the version has not passed the gate:
 kubectl --context kind-stock-prediction -n staging logs -c storage-initializer \
   -l serving.kserve.io/inferenceservice=vn30-return-5d
 kubectl --context kind-stock-prediction -n pipeline logs job/smoke-test
-kubectl --context kind-stock-prediction -n prod logs job/check-staging
+kubectl --context kind-stock-prediction -n prod logs -l job-name=check-staging --prefix
 kubectl --context kind-stock-prediction -n prod logs job/promote
 ```
 
@@ -320,6 +324,32 @@ A request with wrong or missing features gets no prediction. This one answers 42
 ```sh
 curl -d '{"instances": [{}]}' -H 'Content-Type: application/json' http://vn30-return-5d-prod.localhost/v1/models/vn30-return-5d:predict
 ```
+
+### Try a version on a part of the calls
+
+A version that passed in staging can first answer a few calls in prod, next to the current one. Add this to
+`prod.yaml`; `traffic` is a percentage, and `version` answers the rest:
+
+```yaml
+version: 5
+canary:
+  version: 7
+  traffic: 10
+```
+
+<http://grafana.localhost/d/canary> shows the two versions next to each other: calls, errors, time and what they
+predict. `model-prod` in Argo CD has a button that opens it. Then one more pull request ends the trial:
+
+- **All calls:** set `version` to the version of the canary and remove the block. The old pod answers until the new
+  one is ready, as always.
+- **Stop:** remove the block, or revert the pull request that added it.
+
+During the trial the alias `champion` stays on `version`, so `daily` does not notice the canary. Two things to know:
+
+- When the pod of the canary dies, its share of the calls fails until it is back, because the Gateway does not send
+  them to the other version. The prediction API asks once more, which hides most of these. So start with a small share.
+- Reverting the pull request that gave a version all calls brings its canary back. Revert that one as well, or remove
+  the block.
 
 ### Ask for a prediction
 
@@ -368,6 +398,8 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 
 - **Add an alert:** add it to `platform/monitoring/rules/platform.yaml`, and a test to
   `platform/monitoring/tests/platform.yaml`. CI runs the tests.
+- **Compare two versions of the model:** <http://grafana.localhost/d/canary>. See
+  [Serving](#try-a-version-on-a-part-of-the-calls).
 - **Add a dashboard:** build it in Grafana, export it as JSON to `platform/monitoring/dashboards/`. What is
   only saved in Grafana is lost when it restarts.
 - **Read the metrics of a new component:** add a PodMonitor or ServiceMonitor in

@@ -1,3 +1,4 @@
+{{- include "model.canary" . -}}
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
@@ -15,3 +16,18 @@ spec:
       # old pod before the new one is ready.
       {{- $version := required "set it in environments/<environment>.yaml, and render with --values" .Values.version }}
       storageUri: "mlflow://{{ .Values.model }}/{{ $version }}"
+  {{- if .Values.canary }}
+  canary:
+    - trafficPercent: {{ .Values.canary.traffic }}
+      predictor:
+        name: canary
+        # Without maxReplicas, which KServe refuses here
+        minReplicas: 1
+        automountServiceAccountToken: false
+        model:
+          # KServe asks for this name here, but not in the main predictor
+          name: kserve-container
+          modelFormat: {name: mlflow}
+          runtime: mlflow
+          storageUri: "mlflow://{{ .Values.model }}/{{ .Values.canary.version }}"
+  {{- end }}

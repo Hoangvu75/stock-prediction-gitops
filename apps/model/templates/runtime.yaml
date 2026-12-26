@@ -3,6 +3,11 @@ kind: ServingRuntime
 metadata:
   name: mlflow
   namespace: {{ .Release.Namespace }}
+  {{- if eq .Values.environment "prod" }}
+  annotations:
+    # A button in Argo CD. Not on the InferenceService: KServe copies its annotations to the pods, which start again.
+    link.argocd.argoproj.io/external-link: "Canary|http://grafana.localhost/d/canary"
+  {{- end }}
 spec:
   supportedModelFormats:
     - {name: mlflow, version: "3", autoSelect: true}
@@ -14,6 +19,8 @@ spec:
       args: [serve, "--name={{"{{.Name}}"}}", --model-dir=/mnt/models, --port=8080]
       ports:
         - {name: http1, containerPort: 8080}
+        # The Gateway does not send anything there
+        - {name: metrics, containerPort: 9090}
       env:
         # LightGBM would otherwise start one thread per core of the node for a request of a few rows.
         - {name: OMP_NUM_THREADS, value: "1"}

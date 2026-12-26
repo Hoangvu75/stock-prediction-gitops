@@ -676,5 +676,19 @@
         }
       }
     }
+  ],
+  "links": [
+    {
+      "title": "Canary",
+      "type": "link",
+      "url": "/d/canary",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    }
   ]
 }

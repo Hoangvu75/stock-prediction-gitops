@@ -1,7 +1,6 @@
+{{- include "model.canary" . -}}
 {{- $environment := required "set it in environments/<environment>.yaml, and render with --values" .Values.environment }}
 {{- $version := printf "--version=%v" .Values.version }}
-{{- $host := printf "--model-host=%s-%s.localhost" .Values.model $environment }}
-{{- $server := list "--model-url=http://cilium-gateway-public.gateway.svc:8080" $host "--timeout=300" }}
 {{- if eq $environment "staging" }}
 # Compares what the server answers with the model run directly, and writes the verdict to MLflow
 apiVersion: batch/v1
@@ -15,6 +14,8 @@ metadata:
     # The log of the last run stays until the next one starts
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
+  {{- $host := printf "--model-host=%s-staging.localhost" .Values.model }}
+  {{- $server := list "--model-url=http://cilium-gateway-public.gateway.svc:8080" $host "--timeout=300" }}
   {{- $args := concat (list "smoke-test" $version "--source=s3://stock-prediction-daily") $server }}
   {{- include "model.job" (dict "image" .Values.image "args" $args "secret" "r2") | nindent 2 }}
 {{- else }}
@@ -28,7 +29,10 @@ metadata:
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
-  {{- $args := list "check-staging" $version }}
+  {{- $args := list "check-staging" "--version" (toString .Values.version) }}
+  {{- with .Values.canary }}
+  {{- $args = append $args (toString .version) }}
+  {{- end }}
   {{- include "model.job" (dict "image" .Values.image "args" $args) | nindent 2 }}
 ---
 # The alias `champion` follows what is really served. `daily` predicts with it.
@@ -41,6 +45,8 @@ metadata:
     argocd.argoproj.io/hook: PostSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
-  {{- $args := concat (list "promote" $version) $server }}
+  {{- /* Through the Gateway a canary would answer too. This Service has only the pods of `version`. */}}
+  {{- $server := printf "--model-url=http://%s-predictor.%s.svc" .Values.model .Release.Namespace }}
+  {{- $args := list "promote" $version $server "--timeout=300" }}
   {{- include "model.job" (dict "image" .Values.image "args" $args) | nindent 2 }}
 {{- end }}

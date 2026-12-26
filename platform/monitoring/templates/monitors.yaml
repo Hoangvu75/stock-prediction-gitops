@@ -33,3 +33,21 @@ spec:
     matchLabels: {app.kubernetes.io/component: controller}
   podMetricsEndpoints:
     - port: http-metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: models
+spec:
+  namespaceSelector: {matchNames: [staging, prod]}
+  selector:
+    matchExpressions:
+      - {key: serving.kserve.io/inferenceservice, operator: Exists}
+  podMetricsEndpoints:
+    - port: metrics
+      # Someone who tries a version waits for these numbers
+      interval: 15s
+      relabelings:
+        # Which part the pod has: a canary answers a few calls, and main the rest
+        - {targetLabel: role, replacement: main}
+        - {sourceLabels: [__meta_kubernetes_pod_label_app], regex: .+-canary-predictor, targetLabel: role, replacement: canary}
