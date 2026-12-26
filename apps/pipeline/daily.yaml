@@ -49,16 +49,18 @@ spec:
             arguments: {parameters: [{name: command, value: features}]}
         - - {name: predict, template: predict}
         - - {name: publish, template: publish}
-        # Sessions of the past without predictions, because the machine was off or a run failed. Last, so that
-        # they cannot hold up the ones of today.
+        - - {name: materialize, template: materialize}
+        # Sessions of the past without predictions, because the machine was off or a run failed. After today,
+        # so that they cannot hold up the predictions of today, neither in R2 nor in the database.
         - - {name: published, template: published}
         - - {name: backfill, template: backfill}
         - - {name: publish-backfill, template: publish-backfill}
+        - - {name: materialize-backfill, template: materialize}
 
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:d4855e79c26a43db7a6159bb719262ed1a70bbfd@sha256:54f3970ba01cf625c9478262a00ceef9504eea1fb535e0b78b8733a01e3e4a6c
+        image: &image ghcr.io/hoangvu75/stock-prediction:8b1d637399bc9177e3b7a01db25fd3c9aa9d2939@sha256:01548f0665c03caa5a9f0ede7c72af9c88b330e57fc02ed1127842cd04189658
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
@@ -146,6 +148,23 @@ spec:
         resources: &rcloneResources
           requests: {cpu: 50m, memory: 64Mi}
           limits: {memory: 256Mi}
+        securityContext: *securityContext
+
+    - name: materialize
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [materialize, --source, "s3://stock-prediction-daily", --session, "{{workflow.parameters.session}}"]
+        env:
+          - {name: PGHOST, value: online-store-rw.prod.svc}
+          - {name: PGDATABASE, value: store}
+          - {name: PGSSLMODE, value: require}
+        envFrom:
+          - secretRef: {name: r2}
+          - secretRef: {name: online-store}
+        volumeMounts: *volumeMounts
+        resources: *resources
         securityContext: *securityContext
 
     - name: published
