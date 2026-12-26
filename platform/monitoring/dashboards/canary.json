@@ -217,10 +217,23 @@
             "cellOptions": {
               "type": "auto"
             },
-            "inspect": false
+            "inspect": false,
+            "minWidth": 80
           }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -269,6 +282,10 @@
                   "type": "color-background",
                   "mode": "basic"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 90
               }
             ]
           },
@@ -281,6 +298,10 @@
               {
                 "id": "decimals",
                 "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 80
               }
             ]
           },
@@ -424,7 +445,7 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false
           }
         },
@@ -508,8 +529,9 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": false
+            "showPoints": "auto",
+            "spanNulls": false,
+            "axisSoftMax": 0.05
           }
         },
         "overrides": [
@@ -592,7 +614,7 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false
           }
         },
@@ -675,7 +697,7 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false
           }
         },
