@@ -64,8 +64,11 @@ tests:
         values: 1000x60
       - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday", phase="Failed"}'
         values: _x9 2000x50
-      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday-again", phase="Succeeded"}'
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday-again", entrypoint="daily", phase="Succeeded"}'
         values: _x39 3000x20
+      # One step by hand repairs nothing else
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="step", entrypoint="materialize", phase="Succeeded"}'
+        values: _x14 2500x45
       - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="new", workflow="first", phase="Error"}'
         values: 1000x60
       - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="busy", workflow="now", phase="Running"}'
@@ -98,6 +101,9 @@ tests:
         values: _x179 43200x2000
       - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="daily", workflow="friday"}'
         values: _x539 129600x1600
+      # Monday 13:00, one step by hand
+      - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="daily", workflow="step", entrypoint="materialize"}'
+        values: _x1634 392400x545
       - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="daily", workflow="tuesday"}'
         values: _x1979 475200x200
       - series: 'workflow_created_timestamp_seconds{namespace="pipeline", template="weekly", workflow="tuesday"}'

@@ -51,12 +51,13 @@ groups:
         labels: {template: weekly}
         expr: floor(vector(time() - 309600) / 604800) * 604800 + 180000
       - alert: PipelineDidNotRun
-        # Until the next run. Old workflows are deleted, so there may be none left to compare with.
+        # Until the next run of the whole pipeline. A single step started by hand has the name of the step as its
+        # entrypoint. Old workflows are deleted, so there may be none left to compare with.
         expr: >-
           max by (namespace, template) (cronworkflow_created_timestamp_seconds)
           < on (template) group_left () pipeline_expected_timestamp_seconds
           unless on (namespace, template)
-          (max by (namespace, template) (workflow_created_timestamp_seconds)
+          (max by (namespace, template) (workflow_created_timestamp_seconds{entrypoint=~"|daily|weekly"})
           >= on (template) group_left () pipeline_expected_timestamp_seconds)
         for: 10m
         labels: {severity: warning}
@@ -67,11 +68,11 @@ groups:
             sessions that were missed. Start weekly by hand if a new model should not wait for a week.
           runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
       - alert: PipelineFailed
-        # Until a later run succeeds
+        # Until a later run of the whole pipeline succeeds
         expr: >-
-          max by (namespace, template) (workflow_finished_timestamp_seconds{phase=~"Failed|Error"})
-          > (max by (namespace, template) (workflow_finished_timestamp_seconds{phase="Succeeded"})
-          or max by (namespace, template) (workflow_finished_timestamp_seconds) * 0)
+          max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", phase=~"Failed|Error"})
+          > (max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", phase="Succeeded"})
+          or max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly"}) * 0)
         labels: {severity: critical}
         annotations:
           summary: The last run of the pipeline {{ $labels.template }} failed
