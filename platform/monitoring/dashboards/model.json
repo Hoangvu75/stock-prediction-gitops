@@ -725,7 +725,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT feature AS \"Feature\", distance / nullif(distance_limit, 0) AS \"Distance, share of the limit\",\n  median AS \"Median today\", learned_median AS \"Median learned\", verdict AS \"Verdict\"\nFROM drift WHERE session = (SELECT max(session) FROM drift)\nORDER BY verdict = 'usual', 2 DESC NULLS LAST"
+          "rawSql": "SELECT feature AS \"Feature\", distance / nullif(distance_limit, 0) AS \"How unusual (100% = the limit)\",\n  median AS \"Median today\", learned_median AS \"Median learned\", verdict AS \"Verdict\"\nFROM drift WHERE session = (SELECT max(session) FROM drift)\nORDER BY verdict = 'usual', 2 DESC NULLS LAST"
         }
       ],
       "fieldConfig": {
@@ -741,7 +741,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Distance, share of the limit"
+              "options": "How unusual (100% = the limit)"
             },
             "properties": [
               {
