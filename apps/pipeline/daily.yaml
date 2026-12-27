@@ -57,15 +57,17 @@ spec:
         - - {name: publish-backfill, template: publish-backfill}
         - - {name: materialize-backfill, template: materialize}
         # Last, because no prediction needs them. Together, because none of them needs another one: the sessions
-        # of the past whose answer is known by now, and what the API said since the last run.
+        # of the past whose answer is known by now, what the API said since the last run, and whether the
+        # features still look like the ones that the model learned from.
         - - {name: score, template: score}
           - {name: save-answers, template: save-answers}
           - {name: check-answers, template: check-answers}
+          - {name: check-drift, template: check-drift}
 
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:a182d02ebb12c2e2680b6ac7c5d63f8cc7b35937@sha256:ab11acc136bb728b39f3212ecbfb42fc668f509b5adc9d8ef8be2ee6eaceadce
+        image: &image ghcr.io/hoangvu75/stock-prediction:a531e3333c421922fca1f736ae607d467e4e0cca@sha256:c0a361a8428a1dd79ae7df7cb218e976e7c6e7bb966c6dfea051ac50cbab217f
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
@@ -209,13 +211,26 @@ spec:
         image: *image
         command: *command
         args: [check-answers, --source, "s3://stock-prediction-daily"]
-        env:
+        env: &checkEnv
           - *pghost
           - *pgdatabase
           - *pgsslmode
-          # For the version that gave each answer
+          # For the versions, and for the data that each one learned from
           - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
-        envFrom: [{secretRef: {name: r2}}, *onlineStore]
+        envFrom: &checkSecrets [{secretRef: {name: r2}}, *onlineStore]
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    # Unusual features do not fail it. It fails when today's could not be compared at all.
+    - name: check-drift
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [check-drift, --source, "s3://stock-prediction-daily"]
+        env: *checkEnv
+        envFrom: *checkSecrets
         volumeMounts: *volumeMounts
         resources: *resources
         securityContext: *securityContext

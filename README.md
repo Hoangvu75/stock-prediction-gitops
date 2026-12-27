@@ -176,6 +176,7 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `score` | Compares the predictions of 5 sessions ago and earlier with the real prices, for <http://grafana.localhost/d/model> | The database or MLflow does not answer |
 | `save-answers` | Copies what the prediction API answered from the database to `stock-prediction-daily/prediction-log/` in R2, one file per day | The database does not answer, or R2 refuses the token |
 | `check-answers` | Computes every new answer again from the features in R2. A difference shows on the same page and does not fail the step | R2 refuses the token, or the database or MLflow does not answer |
+| `check-drift` | Compares the features of each session with the data that its version learned from, which `train` keeps in MLflow. An unusual feature shows on the same page and does not fail the step | R2 refuses the token, the database or MLflow does not answer, or the run of the version has no `reference.parquet` (versions before 9 got theirs by hand) |
 
 So after days with the machine off, there is nothing to do: the next run fills the gap, however long it is.
 
