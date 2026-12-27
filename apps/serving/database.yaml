@@ -50,6 +50,8 @@ spec:
     limits: {memory: 512Mi}
   monitoring:
     customQueriesConfigMap:
+      # The operator puts its own queries first. Without this line, Argo CD would see a difference for ever
+      - {name: cnpg-default-monitoring, key: queries}
       - {name: online-store-metrics, key: queries}
 ---
 # The existing database `store`. Schema `api` belongs to `api`, so the prediction API can create
