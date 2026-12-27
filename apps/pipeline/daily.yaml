@@ -56,11 +56,13 @@ spec:
         - - {name: backfill, template: backfill}
         - - {name: publish-backfill, template: publish-backfill}
         - - {name: materialize-backfill, template: materialize}
+        # The sessions of the past whose answer is known by now. Last, because no prediction needs it.
+        - - {name: score, template: score}
 
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:8465604c8d8dff419d84ad2ffc92901307982d9f@sha256:1324c703783f7448a36ddacfa0979250432c23f16177b15919d636ed7d01b7df
+        image: &image ghcr.io/hoangvu75/stock-prediction:9146940de5d9cca1e6269b870c6a5a8b59d1bdb6@sha256:7069b4870ab36d245a3bf621830037fb5703c69e369ee8d229c09aa8197bd4ed
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
@@ -157,12 +159,30 @@ spec:
         command: *command
         args: [materialize, --source, "s3://stock-prediction-daily", --session, "{{workflow.parameters.session}}"]
         env:
-          - {name: PGHOST, value: online-store-rw.prod.svc}
-          - {name: PGDATABASE, value: store}
-          - {name: PGSSLMODE, value: require}
+          - &pghost {name: PGHOST, value: online-store-rw.prod.svc}
+          - &pgdatabase {name: PGDATABASE, value: store}
+          - &pgsslmode {name: PGSSLMODE, value: require}
         envFrom:
           - secretRef: {name: r2}
-          - secretRef: {name: online-store}
+          - &onlineStore
+            secretRef: {name: online-store}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: score
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [score]
+        env:
+          - *pghost
+          - *pgdatabase
+          - *pgsslmode
+          # For the day until which each version has learned
+          - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+        envFrom: [*onlineStore]
         volumeMounts: *volumeMounts
         resources: *resources
         securityContext: *securityContext

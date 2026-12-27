@@ -114,6 +114,19 @@ kube-prometheus-stack:
     defaultDashboardsTimezone: browser
     env:
       GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    envValueFrom:
+      # Optional: without it only the page of the model stays empty
+      ONLINE_STORE_PASSWORD:
+        secretKeyRef: {name: online-store, key: ONLINE_STORE_PASSWORD, optional: true}
+    additionalDataSources:
+      # Predictions and their scores. The user `grafana` can read them and nothing else.
+      - name: Online store
+        uid: online-store
+        type: grafana-postgresql-datasource
+        url: online-store-rw.prod.svc:5432
+        user: grafana
+        jsonData: {database: store, sslmode: require, postgresVersion: 1800, maxOpenConns: 5}
+        secureJsonData: {password: $ONLINE_STORE_PASSWORD}
     grafana.ini:
       server:
         root_url: http://grafana.localhost

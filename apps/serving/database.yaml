@@ -1,5 +1,5 @@
 # A copy of what `daily` writes to R2, and `prediction_log`. The operator reads the passwords from the
-# Secrets `online-store-owner` and `online-store-api`. No backup and no plugin: features and predictions
+# Secrets `online-store-owner`, `online-store-api` and `online-store-grafana`. No backup and no plugin: features and predictions
 # are only a copy, and the step `materialize` of the pipeline `daily` fills an empty database again from
 # R2. `prediction_log` exists only here: until Phase 5 of the project copies it to R2, deleting the
 # database loses the record of the answers.
@@ -34,6 +34,15 @@ spec:
         passwordSecret:
           name: online-store-api
         comment: Reads every table and writes only in schema api
+      # Anyone who can open Grafana can send it queries, so it reads only the tables that are open to everyone
+      - name: grafana
+        ensure: present
+        login: true
+        inherit: true
+        connectionLimit: 10
+        passwordSecret:
+          name: online-store-grafana
+        comment: Reads the tables with a grant to PUBLIC
   storage:
     size: 1Gi
   resources:
@@ -58,4 +67,5 @@ spec:
   permissions:
     connect:
       - {name: api, type: grant}
+      - {name: grafana, type: grant}
   databaseReclaimPolicy: retain

@@ -1,0 +1,656 @@
+{
+  "uid": "model",
+  "title": "Model",
+  "tags": [
+    "platform"
+  ],
+  "schemaVersion": 41,
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "editable": true,
+  "links": [
+    {
+      "title": "Overview",
+      "type": "link",
+      "url": "/d/overview",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Canary",
+      "type": "link",
+      "url": "/d/canary",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "How to read this (Vietnamese)",
+      "type": "link",
+      "url": "https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/scoring.md",
+      "icon": "external link",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": true,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "timezone": "utc",
+  "graphTooltip": 0,
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Sessions with an answer",
+      "description": "Sessions whose prediction can be compared with the prices. The answer comes 5 sessions after the prediction.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT count(DISTINCT session) FROM scores"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Waiting for the answer",
+      "description": "Sessions that were predicted, but whose 5 sessions are not over yet.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT count(DISTINCT session) FROM predictions p WHERE NOT EXISTS (SELECT FROM scores s WHERE s.session = p.session)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Average miss, last 60 sessions",
+      "description": "How far the predicted return is from the real one, on average.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT avg(mae) FROM (SELECT mae FROM scores ORDER BY session DESC LIMIT 60) t"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "noValue": "none yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Miss of saying \"no change\"",
+      "description": "The miss of the simplest prediction there is. This model is about as far off: it is useful for the order of the stocks, not for the size of the move.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT avg(mae_zero) FROM (SELECT mae_zero FROM scores ORDER BY session DESC LIMIT 60) t"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "noValue": "none yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Is the score still as usual?",
+      "description": "rank_ic compares the order in which the model ranks the stocks with the real order: 1 is the same, 0 is guessing. One session says almost nothing, so look at the longest period that is complete.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "-- The ranges are measured: 90 of 100 windows of the predictions of 2022-2025 that the model had not learned from\nWITH days AS (\n  SELECT rank_ic, row_number() OVER (ORDER BY session DESC) AS age FROM scores WHERE rank_ic IS NOT NULL\n), windows (size, low, high) AS (VALUES (20, -0.14, 0.24), (60, -0.06, 0.15), (120, -0.02, 0.12), (250, 0.01, 0.08)),\nmeans AS (\n  SELECT size, low, high, count(age) AS have, avg(rank_ic) AS mean FROM windows LEFT JOIN days ON age <= size GROUP BY 1, 2, 3\n)\nSELECT 'last ' || size || ' sessions' AS \"Period\",\n  CASE WHEN have = size THEN mean END AS \"Mean rank_ic\",\n  to_char(low, 'SG0.00') || ' to ' || to_char(high, 'SG0.00') AS \"Usual range\",\n  CASE WHEN have < size THEN 'too early: ' || have || ' of ' || size || ' sessions'\n       WHEN mean < low THEN 'unusually low' WHEN mean > high THEN 'unusually high' ELSE 'as usual' END AS \"Verdict\"\nFROM means ORDER BY size"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": false,
+            "minWidth": 70
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean rank_ic"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "unusually low": {
+                        "text": "▼ unusually low",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "as usual": {
+                        "text": "✓ as usual",
+                        "color": "green",
+                        "index": 1
+                      },
+                      "unusually high": {
+                        "text": "▲ unusually high",
+                        "color": "yellow",
+                        "index": 2
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "too early.*",
+                      "result": {
+                        "color": "text",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "rank_ic by session",
+      "description": "A dot is one session and jumps up and down even for a good model. The line is the mean of the last 60 sessions and starts once there are 60.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT session::timestamptz AS time, rank_ic AS \"one session\",\n  CASE WHEN count(*) OVER w = 60 THEN avg(rank_ic) OVER w END AS \"mean of 60 sessions\"\nFROM scores WHERE rank_ic IS NOT NULL\nWINDOW w AS (ORDER BY session ROWS 59 PRECEDING) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "min": -1,
+          "max": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#8e8e8e",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "one session"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9aa5b1"
+                }
+              },
+              {
+                "id": "custom.drawStyle",
+                "value": "points"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 5
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "mean of 60 sessions"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "The latest session with an answer",
+      "description": "What the model said and what happened, 5 sessions later.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 14,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT p.symbol AS \"Stock\", p.session::text AS \"Predicted on\", p.model_version AS \"Version\", p.prediction AS \"Predicted\", o.actual AS \"Real\",\n  rank() OVER (ORDER BY p.prediction DESC) AS \"Predicted rank\", rank() OVER (ORDER BY o.actual DESC) AS \"Real rank\"\nFROM predictions p JOIN outcomes o USING (symbol, session)\nWHERE session = (SELECT max(session) FROM outcomes) ORDER BY p.prediction DESC, p.symbol"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": false,
+            "minWidth": 70
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Predicted"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Real"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "By version",
+      "description": "Compare versions with care: each one predicted other sessions, and a few sessions are mostly luck.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 20,
+        "w": 10,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT model_version AS \"Version\", count(*) AS \"Sessions\", avg(rank_ic) AS \"Mean rank_ic\", avg(mae) AS \"Average miss\"\nFROM scores GROUP BY 1 ORDER BY 1 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": false,
+            "minWidth": 70
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean rank_ic"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Average miss"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

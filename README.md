@@ -173,6 +173,7 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `backfill` | Predicts the sessions without them, each with the version that was the champion that evening | No version was the champion then, see the tag `champion_since` in MLflow |
 | `publish-backfill` | Copies those to R2 as well | R2 refuses the token |
 | `materialize-backfill` | Copies those to the online store | As for `materialize` |
+| `score` | Compares the predictions of 5 sessions ago and earlier with the real prices, for <http://grafana.localhost/d/model> | The database or MLflow does not answer |
 
 So after days with the machine off, there is nothing to do: the next run fills the gap, however long it is.
 
@@ -281,20 +282,24 @@ EOF
 online store. The same password, as `username` and `password`, is in
 `~/.config/stock-prediction/vault/prod/online-store-owner.json`, because a namespace can read only its own
 secrets. `~/.config/stock-prediction/vault/prod/online-store-api.json` holds the password with which the
-prediction API reads the store: `{"username": "api", "password": ...}`. This makes the files that are missing,
+prediction API reads the store: `{"username": "api", "password": ...}`. Grafana has one as well, which reads only
+predictions and their scores: `vault/prod/online-store-grafana.json` for the database and
+`vault/monitoring/online-store.json` for Grafana. This makes the files that are missing,
 with random passwords that appear neither in the output nor as an argument of a process. A file that is there
 already stays as it is, so each password stays what it was:
 
 ```sh
 (
 umask 077
-mkdir -p ~/.config/stock-prediction/vault/prod ~/.config/stock-prediction/vault/pipeline
+mkdir -p ~/.config/stock-prediction/vault/{prod,pipeline,monitoring}
 python3 -c '
 import json, pathlib, secrets
 vault = pathlib.Path.home() / ".config/stock-prediction/vault"
 owner = vault / "prod/online-store-owner.json"
 pipeline = vault / "pipeline/online-store.json"
 api = vault / "prod/online-store-api.json"
+reader = vault / "prod/online-store-grafana.json"
+grafana = vault / "monitoring/online-store.json"
 if owner.exists():
     password = json.loads(owner.read_text())["password"]
 elif pipeline.exists():
@@ -307,6 +312,11 @@ if not pipeline.exists():
     pipeline.write_text(json.dumps({"PGUSER": "pipeline", "PGPASSWORD": password}) + "\n")
 if not api.exists():
     api.write_text(json.dumps({"username": "api", "password": secrets.token_urlsafe(32)}) + "\n")
+if not reader.exists():
+    reader.write_text(json.dumps({"username": "grafana", "password": secrets.token_urlsafe(32)}) + "\n")
+password = json.loads(reader.read_text())["password"]
+if not grafana.exists():
+    grafana.write_text(json.dumps({"ONLINE_STORE_PASSWORD": password}) + "\n")
 '
 )
 ```

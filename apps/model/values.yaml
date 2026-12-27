@@ -1,3 +1,3 @@
 # The same commit as in apps/pipeline and apps/serving
-image: ghcr.io/hoangvu75/stock-prediction:8465604c8d8dff419d84ad2ffc92901307982d9f@sha256:1324c703783f7448a36ddacfa0979250432c23f16177b15919d636ed7d01b7df
+image: ghcr.io/hoangvu75/stock-prediction:9146940de5d9cca1e6269b870c6a5a8b59d1bdb6@sha256:7069b4870ab36d245a3bf621830037fb5703c69e369ee8d229c09aa8197bd4ed
 model: vn30-return-5d
