@@ -48,6 +48,9 @@ spec:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}
+  monitoring:
+    customQueriesConfigMap:
+      - {name: online-store-metrics, key: queries}
 ---
 # The existing database `store`. Schema `api` belongs to `api`, so the prediction API can create
 # `prediction_log` there. `retain`: deleting this object must not drop the database.

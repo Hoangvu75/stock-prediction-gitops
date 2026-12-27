@@ -155,3 +155,341 @@ tests:
         eval_time: 3h
         exp_samples:
           - {labels: 'ALERTS{alertname="CertificateNotRenewed", alertstate="firing", name="soon", exported_namespace="vault", severity="warning"}', value: 1}
+
+  # Time 0 is midnight in Vietnam of the next session.
+  - name: Features of an old session
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      - series: 'cnpg_store_features_next_session_timestamp_seconds{pod="online-store-1"}'
+        values: 0x500
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 19h} # evening of the next session
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 26h} # 2:00 the night after
+      - expr: ALERTS{alertname="FeaturesTooOld", alertstate="firing"}
+        eval_time: 28h # 4:00
+        exp_samples:
+          - {labels: 'ALERTS{alertname="FeaturesTooOld", alertstate="firing", severity="critical"}', value: 1}
+
+  - name: Features stay current over a long holiday
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      # Next session eight days later
+      - series: 'cnpg_store_features_next_session_timestamp_seconds{pod="online-store-1"}'
+        values: 691200x3500
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 19h}
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 4d}
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 8d}
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 211h} # evening of the next session
+      - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 218h} # 2:00 the night after
+
+  - name: A feature at 1.6 of its limit
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0", pod="online-store-1"}'
+        values: 1.6x10
+    promql_expr_test:
+      - expr: ALERTS{alertname="FeatureOutOfRange", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="FeatureOutOfRange", alertstate="firing", feature="rsi_14", severity="critical"}', value: 1}
+
+  - name: The annotations of a feature far over its limit
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="ret_60", evening="0", pod="online-store-1"}'
+        values: 36.2718x10
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FeatureOutOfRange
+        exp_alerts:
+          - exp_labels: {severity: critical, feature: ret_60}
+            exp_annotations:
+              summary: Feature ret_60 is 36.3 times its limit
+              description: >-
+                A fault in the code or in the prices, not the market. Do not trust the predictions of this evening.
+                Find the fault and run daily again. Do not train: the model would learn the fault.
+              runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#featureoutofrange
+
+  - name: Two broken features, and an old evening that was worse
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0", pod="online-store-1"}'
+        values: 2.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="ret_60", evening="0", pod="online-store-1"}'
+        values: 36.2718x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="1", pod="online-store-1"}'
+        values: 36x10
+    promql_expr_test:
+      - expr: ALERTS{alertname="FeatureOutOfRange", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="FeatureOutOfRange", alertstate="firing", feature="ret_60", severity="critical"}', value: 1}
+
+  - name: An old evening far over the limit, the latest one usual
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0", pod="online-store-1"}'
+        values: 0.8x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="1", pod="online-store-1"}'
+        values: 36x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="FeatureOutOfRange"}', eval_time: 5m}
+
+  - name: The largest share of ten years stays silent
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0", pod="online-store-1"}'
+        values: 1.21x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="FeatureOutOfRange"}', eval_time: 5m}
+
+  - name: A feature that is the same for all stocks
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_flat{feature="rsi_14", evening="0", pod="online-store-1"}'
+        values: 1x10
+      - series: 'cnpg_store_drift_flat{feature="ret_60", evening="0", pod="online-store-1"}'
+        values: 0x10
+    promql_expr_test:
+      - expr: ALERTS{alertname="FeatureStuck", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="FeatureStuck", alertstate="firing", feature="rsi_14", severity="critical"}', value: 1}
+
+  - name: A feature that was the same for all stocks on an earlier evening
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_flat{feature="rsi_14", evening="0", pod="online-store-1"}'
+        values: 0x10
+      - series: 'cnpg_store_drift_flat{feature="rsi_14", evening="1", pod="online-store-1"}'
+        values: 1x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="FeatureStuck"}', eval_time: 5m}
+
+  - name: Three evenings a little over the limit
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="1"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="2"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="3"}'
+        values: 0.5x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="4"}'
+        values: 0.4x10
+    promql_expr_test:
+      - expr: ALERTS{alertname="MarketChanged", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="MarketChanged", alertstate="firing", severity="warning"}', value: 1}
+
+  - name: Two evenings a little over the limit
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="1"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="2"}'
+        values: 0.5x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="3"}'
+        values: 0.5x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="4"}'
+        values: 0.4x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="MarketChanged"}', eval_time: 5m}
+
+  - name: Three evenings far over the limit, which are broken features
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 36x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="1"}'
+        values: 36x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="2"}'
+        values: 36x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="3"}'
+        values: 0.5x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="4"}'
+        values: 0.4x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="MarketChanged"}', eval_time: 5m}
+
+  - name: Two features over the limit on the same evening count once
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="ret_60", evening="0"}'
+        values: 1.2x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="1"}'
+        values: 1.1x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="ret_60", evening="1"}'
+        values: 1.2x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="2"}'
+        values: 0.5x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="3"}'
+        values: 0.5x10
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="4"}'
+        values: 0.4x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="MarketChanged"}', eval_time: 5m}
+
+  - name: Two errors of the prediction API
+    interval: 1m
+    input_series:
+      - series: 'api_requests_total{status="200", pod="prediction-api"}'
+        values: 0+1x30
+      - series: 'api_requests_total{status="503", pod="prediction-api"}'
+        values: 0x20 1 2x9
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ApiFails"}', eval_time: 25m}
+
+  - name: Three errors of ten calls
+    interval: 1m
+    input_series:
+      - series: 'api_requests_total{status="200", pod="prediction-api"}'
+        values: 0x15 1 2 3 4 5 6 7x8
+      - series: 'api_requests_total{status="503", pod="prediction-api"}'
+        values: 0x15 1 2 3x10
+    promql_expr_test:
+      - expr: ALERTS{alertname="ApiFails", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ApiFails", alertstate="firing", severity="critical"}', value: 1}
+
+  - name: Three errors of a thousand calls
+    interval: 1m
+    input_series:
+      - series: 'api_requests_total{status="200", pod="prediction-api"}'
+        values: 0+100x30
+      - series: 'api_requests_total{status="503", pod="prediction-api"}'
+        values: 0x15 1 2 3x12
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ApiFails"}', eval_time: 20m}
+
+  - name: Answers 404 and 422 never count as failures
+    interval: 1m
+    input_series:
+      - series: 'api_requests_total{status="200", pod="prediction-api"}'
+        values: 0+1x30
+      - series: 'api_requests_total{status="404", pod="prediction-api"}'
+        values: 0+5x30
+      - series: 'api_requests_total{status="422", pod="prediction-api"}'
+        values: 0+5x30
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ApiFails"}', eval_time: 20m}
+
+  - name: Twenty slow calls
+    interval: 1m
+    input_series:
+      - series: 'api_request_seconds_count{pod="prediction-api"}'
+        values: 0+2x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="0.01"}'
+        values: 0x31
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="0.5"}'
+        values: 0x31
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="1"}'
+        values: 0x31
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="2.5"}'
+        values: 0+2x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="+Inf"}'
+        values: 0+2x30
+    promql_expr_test:
+      - expr: ALERTS{alertname="ApiSlow", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ApiSlow", alertstate="firing", severity="warning"}', value: 1}
+
+  - name: Five slow calls
+    interval: 1m
+    input_series:
+      - series: 'api_request_seconds_count{pod="prediction-api"}'
+        values: 0x10 1 2 3 4 5x15
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="0.01"}'
+        values: 0x31
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="0.5"}'
+        values: 0x31
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="1"}'
+        values: 0x31
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="2.5"}'
+        values: 0x10 1 2 3 4 5x15
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="+Inf"}'
+        values: 0x10 1 2 3 4 5x15
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ApiSlow"}', eval_time: 20m}
+
+  - name: Fast calls of the prediction API
+    interval: 1m
+    input_series:
+      - series: 'api_request_seconds_count{pod="prediction-api"}'
+        values: 0+3x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="0.01"}'
+        values: 0+3x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="0.5"}'
+        values: 0+3x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="1"}'
+        values: 0+3x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="2.5"}'
+        values: 0+3x30
+      - series: 'api_request_seconds_bucket{pod="prediction-api", le="+Inf"}'
+        values: 0+3x30
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ApiSlow"}', eval_time: 20m}
+
+  - name: Everything about the model is measured
+    interval: 1m
+    input_series:
+      - series: cnpg_store_features_next_session_timestamp_seconds
+        values: 86400x50
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 0.5x50
+      - series: 'api_requests_total{status="200"}'
+        values: 0+1x50
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ModelNotMeasured"}', eval_time: 40m}
+
+  - name: The age of the features is not measured
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 0.5x50
+      - series: 'api_requests_total{status="200"}'
+        values: 0+1x50
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing"}', eval_time: 20m}
+      - expr: ALERTS{alertname="ModelNotMeasured", alertstate="firing"}
+        eval_time: 40m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing", severity="warning"}', value: 1}
+
+  - name: Drift is not measured
+    interval: 1m
+    input_series:
+      - series: cnpg_store_features_next_session_timestamp_seconds
+        values: 86400x50
+      - series: 'api_requests_total{status="200"}'
+        values: 0+1x50
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing"}', eval_time: 20m}
+      - expr: ALERTS{alertname="ModelNotMeasured", alertstate="firing"}
+        eval_time: 40m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing", severity="warning"}', value: 1}
+
+  - name: The prediction API is not measured
+    interval: 1m
+    input_series:
+      - series: cnpg_store_features_next_session_timestamp_seconds
+        values: 86400x50
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 0.5x50
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing"}', eval_time: 20m}
+      - expr: ALERTS{alertname="ModelNotMeasured", alertstate="firing"}
+        eval_time: 40m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing", severity="warning"}', value: 1}
