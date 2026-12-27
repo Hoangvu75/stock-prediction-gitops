@@ -462,7 +462,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | `FeaturesTooOld` | A session is over and its features are not there at 3:00 the night after | Open <http://workflows.localhost>, read the red step of `daily`, fix its cause before 19:00. That run also fills in the missed session |
 | `FeatureOutOfRange` | At once | Find the fault, run `daily` again. Do not train |
 | `FeatureStuck` | At once | Find the fault, run `daily` again. Do not train |
-| `MarketChanged` | At once, 3 of the last 5 sessions | Trust the predictions less. Consider training earlier |
+| `MarketChanged` | At once, 3 of the last 5 sessions | Check the news and trust the predictions less. No need to train before Saturday |
 | `ApiFails` | At once, 3 errors and more than 5% in 10 minutes | Read the log of the API |
 | `ApiSlow` | 5 minutes | Compare with <http://grafana.localhost/d/canary> |
 | `ModelNotMeasured` | 30 minutes | Check that the online store and the prediction API export their metrics |

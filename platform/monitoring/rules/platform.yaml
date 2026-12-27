@@ -143,8 +143,8 @@ groups:
         annotations:
           summary: The features were unusual in at least 3 of the last 5 sessions
           description: >-
-            The market moves in a way the model has seldom seen. Trust the predictions less, and consider
-            training earlier.
+            The market moves in a way the model has seldom seen. Check that the news says so too, and trust the
+            predictions less. Training early did not help in the past; Saturday is soon enough.
           runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#marketchanged
       # increase() extrapolates, so a whole number of calls is compared after rounding
       - alert: ApiFails
