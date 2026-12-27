@@ -62,12 +62,12 @@ spec:
         - - {name: score, template: score}
           - {name: save-answers, template: save-answers}
           - {name: check-answers, template: check-answers}
-          - {name: check-drift, template: check-drift}
+          - {name: drift, template: drift}
 
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:a531e3333c421922fca1f736ae607d467e4e0cca@sha256:c0a361a8428a1dd79ae7df7cb218e976e7c6e7bb966c6dfea051ac50cbab217f
+        image: &image ghcr.io/hoangvu75/stock-prediction:e26f09c799b413354276bcedf006e45f60743e37@sha256:54bd0c60edc6e5a86cf32650b1fa386a40387fe4b21c1b736151fbe199263841
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
@@ -222,16 +222,33 @@ spec:
         resources: *resources
         securityContext: *securityContext
 
+    # On its own, so that both steps can be run again by hand for sessions that are published
+    - name: drift
+      steps:
+        - - {name: check-drift, template: check-drift}
+        - - {name: draw-drift, template: draw-drift}
+
     # Unusual features do not fail it. It fails when today's could not be compared at all.
     - name: check-drift
       retryStrategy: *network
       container:
         image: *image
         command: *command
-        args: [check-drift, --source, "s3://stock-prediction-daily"]
+        args: [check-drift, --source, "s3://stock-prediction-daily", --export, data/drift]
         env: *checkEnv
         envFrom: *checkSecrets
         volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    # What check-drift compared, as charts on http://evidently.localhost
+    - name: draw-drift
+      retryStrategy: *network
+      container:
+        image: ghcr.io/hoangvu75/stock-prediction:e26f09c799b413354276bcedf006e45f60743e37-reports@sha256:027dbf81e856ccdd73a4dd32d89c0a7c1fbe0516335857f469ded0bcbe86e34e
+        command: [python, /app/drift_report.py]
+        args: [/data/drift, --url, "http://evidently.pipeline.svc"]
+        volumeMounts: *rcloneMounts
         resources: *resources
         securityContext: *securityContext
 

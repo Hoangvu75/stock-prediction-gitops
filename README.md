@@ -177,6 +177,7 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `save-answers` | Copies what the prediction API answered from the database to `stock-prediction-daily/prediction-log/` in R2, one file per day | The database does not answer, or R2 refuses the token |
 | `check-answers` | Computes every new answer again from the features in R2. A difference shows on the same page and does not fail the step | R2 refuses the token, or the database or MLflow does not answer |
 | `check-drift` | Compares the features of each session with the data that its version learned from, which `train` keeps in MLflow. An unusual feature shows on the same page and does not fail the step | R2 refuses the token, the database or MLflow does not answer, or the run of the version has no `reference.parquet` (versions before 9 got theirs by hand) |
+| `draw-drift` | Draws the same comparison with [Evidently](https://www.evidentlyai.com/), one report per session on <http://evidently.localhost> | The page does not answer |
 
 So after days with the machine off, there is nothing to do: the next run fills the gap, however long it is.
 
@@ -325,7 +326,8 @@ if not grafana.exists():
 ```
 
 A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` has the
-one of the commit, `weekly.yaml` the one that ends in `-training`. Their digests are in the summary of the CI run
+one of the commit, `weekly.yaml` the one that ends in `-training`, and the page of Evidently (`reports.yaml`, and
+`draw-drift` in `daily.yaml`) the one that ends in `-reports`. Their digests are in the summary of the CI run
 on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). The
 server in `apps/serving/`, `storage.yaml` and `api.yaml`, and the runtime and jobs in `apps/model/`, use the
 image of `daily.yaml`. Use the same commit everywhere: a model has to predict with the features it was
