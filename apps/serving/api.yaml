@@ -26,7 +26,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: ghcr.io/hoangvu75/stock-prediction:a531e3333c421922fca1f736ae607d467e4e0cca@sha256:c0a361a8428a1dd79ae7df7cb218e976e7c6e7bb966c6dfea051ac50cbab217f
+          image: ghcr.io/hoangvu75/stock-prediction:e26f09c799b413354276bcedf006e45f60743e37@sha256:54bd0c60edc6e5a86cf32650b1fa386a40387fe4b21c1b736151fbe199263841
           command: [stock-prediction]
           args:
             - api

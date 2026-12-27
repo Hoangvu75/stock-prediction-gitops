@@ -37,6 +37,18 @@
       "tags": []
     },
     {
+      "title": "Features in Evidently",
+      "type": "link",
+      "url": "http://evidently.localhost",
+      "icon": "external link",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": true,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
       "title": "How to read this (Vietnamese)",
       "type": "link",
       "url": "https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/scoring.md",
