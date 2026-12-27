@@ -1,5 +1,5 @@
 # A new model every weekend. The steps of a developer with new prices, in a checkout like theirs. It ends
-# with the verdict of the gate: a person decides whether the new version becomes the champion.
+# with a pull request here, if the gate lets the new version pass: a person decides whether it is deployed.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
@@ -50,11 +50,15 @@ spec:
             template: gate
             arguments:
               parameters: [{name: version, value: "{{steps.train.outputs.parameters.version}}"}]
+        - - name: propose
+            template: propose
+            arguments:
+              parameters: [{name: version, value: "{{steps.train.outputs.parameters.version}}"}]
 
     - name: checkout
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:2c1d767ce02497beb1b118d78c0ff2a95391fa47-training@sha256:01a85f34b285b65d8d39f3bc4cc3ab09159b16b3463a523c6a0283bd886999de
+        image: &image ghcr.io/hoangvu75/stock-prediction:8465604c8d8dff419d84ad2ffc92901307982d9f-training@sha256:8be0ed9d7abd811e5754923877e912adb79771fe7314781ef2f7c205f119b928
         command: [sh, -euxc]
         # The commit that the image was built from
         args:
@@ -160,6 +164,24 @@ spec:
         workingDir: *repo
         env:
           - *mlflow
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    # Opens a pull request that changes the version in apps/model/environments. It may not merge it.
+    - name: propose
+      inputs:
+        parameters: [{name: version}]
+      retryStrategy: *network # a second run finds the pull request of the first
+      container:
+        image: *image
+        command: *command
+        args: [propose, --version, "{{inputs.parameters.version}}"]
+        workingDir: *repo
+        env:
+          - *mlflow
+        envFrom:
+          - secretRef: {name: github-app}
         volumeMounts: *volumeMounts
         resources: *resources
         securityContext: *securityContext

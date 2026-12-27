@@ -193,15 +193,16 @@ argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/
 | `snapshot` | Copies the data to the R2 bucket `stock-prediction-dvc`, and pushes a Git tag such as `data-20261225-5b86ad6` that says which data it was | R2 refuses the token, or GitHub the key |
 | `train` | Trains a model on it and registers a new version in MLflow | MLflow does not answer |
 | `gate` | Checks the new version | The version is not good enough. The champion stays, so nothing is urgent |
+| `propose` | Opens a pull request here that deploys the new version to staging and prod, and closes the one of an older version | GitHub does not answer, or refuses the key of the App |
 
-Nothing changes for the predictions until a pull request here deploys that version to staging, and then
-another to prod. See [Serving](#serving). To run `weekly` by hand:
+Nothing changes for the predictions until a person merges that pull request. Its text compares the new version with
+the champion. See [Serving](#serving) for what happens after the merge. To run `weekly` by hand:
 
 ```sh
 argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/weekly --watch
 ```
 
-The pipelines need four secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json`
+The pipelines need five secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json`
 holds the key for the prices:
 
 ```json
@@ -231,6 +232,49 @@ python3 -c 'import json; print(json.dumps({"deploy_key": open("key").read()}))' 
   >~/.config/stock-prediction/vault/pipeline/github.json
 rm key key.pub
 )
+```
+
+`~/.config/stock-prediction/vault/pipeline/github-app.json` holds the key of the GitHub App that opens the pull
+requests. An App rather than a token of a person: it sees this repository only, its pull requests carry its own name,
+and it cannot approve them as that person. To make one:
+
+1. Open [this form](https://github.com/settings/apps/new?name=my-model-pipeline&url=https%3A%2F%2Fgithub.com%2FHoangvu75%2Fstock-prediction-gitops&webhook_active=false&public=false&contents=write&pull_requests=write),
+   which is filled in already, choose a name that nobody has, and press **Create GitHub App**.
+2. Note the **App ID** and press **Generate a private key**. The browser downloads a `.pem` file.
+3. Press **Install App** and choose **Only select repositories**: this one.
+4. Store the key, and delete the download:
+
+```sh
+(umask 077; jq -n --arg id <App ID> --rawfile key <file>.private-key.pem \
+  '{GITHUB_APP_ID: $id, GITHUB_APP_PRIVATE_KEY: $key}' \
+  >~/.config/stock-prediction/vault/pipeline/github-app.json) && rm <file>.private-key.pem
+```
+
+The App may write to this repository, so a rule keeps it away from `main`, which is what Argo CD deploys: changes
+come only through a pull request with an approval, and nobody can approve their own. Admins of the repository are
+exempt. This creates the rule:
+
+```sh
+gh api repos/Hoangvu75/stock-prediction-gitops/rulesets --input - <<'EOF'
+{
+  "name": "main: only a person decides",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+  "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "exempt"}],
+  "rules": [
+    {"type": "deletion"},
+    {"type": "non_fast_forward"},
+    {"type": "pull_request", "parameters": {
+      "required_approving_review_count": 1,
+      "dismiss_stale_reviews_on_push": true,
+      "require_code_owner_review": false,
+      "require_last_push_approval": false,
+      "required_review_thread_resolution": false
+    }}
+  ]
+}
+EOF
 ```
 
 `~/.config/stock-prediction/vault/pipeline/online-store.json` holds the password with which `daily` writes to the
@@ -290,7 +334,8 @@ The model is served in `staging` and in `prod`. The version of each is one line 
 | `apps/serving/database.yaml` | PostgreSQL `online-store`, a copy of what `daily` writes to R2, and the schema of the prediction API |
 | `apps/serving/api.yaml` | The prediction API. It reads the online store and asks the model through the Gateway |
 
-To bring a version to production, change one line and merge, twice:
+`weekly` opens a pull request that changes both versions at once. Prod waits by itself until staging has passed, up to
+half an hour. To bring any other version to production, change one line and merge, twice:
 
 1. `version` in `staging.yaml`. The job `smoke-test` then sends the features of the latest session to the server in
    staging and compares each answer with the model run directly. It writes the verdict to MLflow as the tag `staging`,
@@ -465,4 +510,4 @@ Object storage is not in the cluster: it is Cloudflare R2, managed in
 - **No secrets here**, not even encrypted ones. They live in Vault and reach the cluster through the
 Vault Secrets Operator.
 - **Models are released by pull request.** First staging, then prod. Reverting the last pull request
-rolls the model back.
+rolls the model back. A pipeline may open such a pull request, but only a person merges it.
