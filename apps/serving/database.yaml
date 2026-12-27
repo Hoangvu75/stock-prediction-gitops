@@ -1,8 +1,8 @@
 # A copy of what `daily` writes to R2, and `prediction_log`. The operator reads the passwords from the
 # Secrets `online-store-owner`, `online-store-api` and `online-store-grafana`. No backup and no plugin: features and predictions
 # are only a copy, and the step `materialize` of the pipeline `daily` fills an empty database again from
-# R2. `prediction_log` exists only here: until Phase 5 of the project copies it to R2, deleting the
-# database loses the record of the answers.
+# R2. `prediction_log` begins here: `daily` copies it to R2 every evening, so deleting the database
+# loses the answers given since then.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
