@@ -61,7 +61,7 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "Sessions with an answer",
+      "title": "Sessions scored",
       "description": "Sessions whose prediction can be compared with the prices. The answer comes 5 sessions after the prediction.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -115,7 +115,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Waiting for the answer",
+      "title": "Sessions waiting",
       "description": "Sessions that were predicted, but whose 5 sessions are not over yet.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -169,8 +169,8 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Average miss, last 60 sessions",
-      "description": "How far the predicted return is from the real one, on average.",
+      "title": "Average miss",
+      "description": "How far the predicted return is from the real one, on average over the last 60 sessions.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "online-store"
@@ -223,8 +223,8 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Miss of saying \"no change\"",
-      "description": "The miss of the simplest prediction there is. This model is about as far off: it is useful for the order of the stocks, not for the size of the move.",
+      "title": "Miss of \"no change\"",
+      "description": "The average miss of a prediction that always says \"no change\". This model is about as far off: it is useful for the order of the stocks, not for the size of the move.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "online-store"
