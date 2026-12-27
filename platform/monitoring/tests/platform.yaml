@@ -183,6 +183,43 @@ tests:
       - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 211h} # evening of the next session
       - {expr: 'ALERTS{alertname="FeaturesTooOld"}', eval_time: 218h} # 2:00 the night after
 
+  - name: Thirty rows of the latest session are only in one table
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_tables_unmatched_rows{pod="online-store-1"}'
+        values: 30x10
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: StoreTablesDiffer
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: 30 rows of the latest session are only in features or only in predictions
+              description: >-
+                The pipeline writes both tables at once, so somebody changed one by hand. The API answers from
+                features, so do not trust it now. Compare the sessions of both tables, delete the session that the
+                pipeline never predicted, or load the real one again.
+              runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#storetablesdiffer
+
+  - name: One row of the latest session is only in one table
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_tables_unmatched_rows{pod="online-store-1"}'
+        values: 1x10
+    promql_expr_test:
+      - expr: ALERTS{alertname="StoreTablesDiffer", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="StoreTablesDiffer", alertstate="firing", severity="critical"}', value: 1}
+
+  - name: Both tables hold the same rows of the latest session
+    interval: 1m
+    input_series:
+      - series: 'cnpg_store_tables_unmatched_rows{pod="online-store-1"}'
+        values: 0x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="StoreTablesDiffer"}', eval_time: 5m}
+
   - name: A feature at 1.6 of its limit
     interval: 1m
     input_series:
@@ -445,6 +482,8 @@ tests:
     input_series:
       - series: cnpg_store_features_next_session_timestamp_seconds
         values: 86400x50
+      - series: cnpg_store_tables_unmatched_rows
+        values: 0x50
       - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
         values: 0.5x50
       - series: 'api_requests_total{status="200"}'
@@ -487,6 +526,22 @@ tests:
         values: 86400x50
       - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
         values: 0.5x50
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing"}', eval_time: 20m}
+      - expr: ALERTS{alertname="ModelNotMeasured", alertstate="firing"}
+        eval_time: 40m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing", severity="warning"}', value: 1}
+
+  - name: Whether the two tables agree is not measured
+    interval: 1m
+    input_series:
+      - series: cnpg_store_features_next_session_timestamp_seconds
+        values: 86400x50
+      - series: 'cnpg_store_drift_share_of_limit{feature="rsi_14", evening="0"}'
+        values: 0.5x50
+      - series: 'api_requests_total{status="200"}'
+        values: 0+1x50
     promql_expr_test:
       - {expr: 'ALERTS{alertname="ModelNotMeasured", alertstate="firing"}', eval_time: 20m}
       - expr: ALERTS{alertname="ModelNotMeasured", alertstate="firing"}
