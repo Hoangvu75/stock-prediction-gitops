@@ -9,7 +9,7 @@ spec:
   workloadType: initContainer
   container:
     name: storage-initializer
-    image: ghcr.io/hoangvu75/stock-prediction:9146940de5d9cca1e6269b870c6a5a8b59d1bdb6@sha256:7069b4870ab36d245a3bf621830037fb5703c69e369ee8d229c09aa8197bd4ed
+    image: ghcr.io/hoangvu75/stock-prediction:a182d02ebb12c2e2680b6ac7c5d63f8cc7b35937@sha256:ab11acc136bb728b39f3212ecbfb42fc668f509b5adc9d8ef8be2ee6eaceadce
     command: [stock-prediction, fetch-model]
     env:
       - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}

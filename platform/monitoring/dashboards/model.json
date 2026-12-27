@@ -388,6 +388,230 @@
       }
     },
     {
+      "id": 9,
+      "type": "stat",
+      "title": "Answers of the API",
+      "description": "Answers checked for the last 5 sessions. Every evening the pipeline computes each of them again: same session, same version, features from R2.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT sum(answers) FROM answer_checks WHERE session IN (SELECT DISTINCT session FROM answer_checks ORDER BY 1 DESC LIMIT 5)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Where the API and the pipeline disagree",
+      "description": "Empty is good. A row means that the model received other features from the database than the ones in R2.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 11,
+        "w": 18,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT symbol AS \"Stock\", session::text AS \"Session\", model_version AS \"Version\",\n  different || ' of ' || answers AS \"Different\",\n  lowest AS \"Lowest answer\", highest AS \"Highest answer\", expected AS \"Pipeline\",\n  to_char(first_different AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI') AS \"First (VN time)\",\n  to_char(last_different AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI') AS \"Last (VN time)\"\nFROM answer_checks WHERE different > 0 ORDER BY last_different DESC, symbol LIMIT 50"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": false,
+            "minWidth": 70
+          },
+          "noValue": "no answer differs"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lowest answer"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Highest answer"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pipeline"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Different answers",
+      "description": "How many of them are not what the pipeline computes. It should be 0: the same features and the same version always give the same number.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT sum(different) FROM answer_checks WHERE session IN (SELECT DISTINCT session FROM answer_checks ORDER BY 1 DESC LIMIT 5)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none yet",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "✓ 0",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
       "id": 6,
       "type": "timeseries",
       "title": "rank_ic by session",
@@ -398,7 +622,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 19,
         "w": 24,
         "h": 9
       },
@@ -515,7 +739,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 28,
         "w": 14,
         "h": 14
       },
@@ -591,7 +815,7 @@
       },
       "gridPos": {
         "x": 14,
-        "y": 20,
+        "y": 28,
         "w": 10,
         "h": 14
       },

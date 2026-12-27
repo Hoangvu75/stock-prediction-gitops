@@ -174,6 +174,8 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `publish-backfill` | Copies those to R2 as well | R2 refuses the token |
 | `materialize-backfill` | Copies those to the online store | As for `materialize` |
 | `score` | Compares the predictions of 5 sessions ago and earlier with the real prices, for <http://grafana.localhost/d/model> | The database or MLflow does not answer |
+| `save-answers` | Copies what the prediction API answered from the database to `stock-prediction-daily/prediction-log/` in R2, one file per day | The database does not answer, or R2 refuses the token |
+| `check-answers` | Computes every new answer again from the features in R2. A difference shows on the same page and does not fail the step | R2 refuses the token, or the database or MLflow does not answer |
 
 So after days with the machine off, there is nothing to do: the next run fills the gap, however long it is.
 
@@ -428,9 +430,9 @@ not answer, or there are no features yet. <http://api.localhost/docs> lists the 
 
 The online store is the PostgreSQL cluster `online-store` in `prod`, database `store`. It holds a copy of the
 features and predictions that `daily` writes to R2, because one row takes seconds to read from there, and the
-table `prediction_log`, the answers of the prediction API. That table is the only thing there that exists nowhere
-else: until Phase 5 copies it to R2, deleting the database loses the record of the answers. Features and
-predictions have no backup: the next run of `daily` on a trading day fills an empty database again. It starts
+table `prediction_log`, the answers of the prediction API. There is no backup. The next run of `daily` on a trading
+day fills an empty database again with features and predictions. The answers are in R2 too, copied every evening, so
+deleting the database loses only those given since then, and the copy in R2 is not loaded back. The database starts
 once Vault has `secret/prod/online-store-owner` and `secret/prod/online-store-api`. To look into it:
 
 ```sh

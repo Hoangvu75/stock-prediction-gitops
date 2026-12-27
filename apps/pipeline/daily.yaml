@@ -56,13 +56,16 @@ spec:
         - - {name: backfill, template: backfill}
         - - {name: publish-backfill, template: publish-backfill}
         - - {name: materialize-backfill, template: materialize}
-        # The sessions of the past whose answer is known by now. Last, because no prediction needs it.
+        # Last, because no prediction needs them. Together, because none of them needs another one: the sessions
+        # of the past whose answer is known by now, and what the API said since the last run.
         - - {name: score, template: score}
+          - {name: save-answers, template: save-answers}
+          - {name: check-answers, template: check-answers}
 
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:9146940de5d9cca1e6269b870c6a5a8b59d1bdb6@sha256:7069b4870ab36d245a3bf621830037fb5703c69e369ee8d229c09aa8197bd4ed
+        image: &image ghcr.io/hoangvu75/stock-prediction:a182d02ebb12c2e2680b6ac7c5d63f8cc7b35937@sha256:ab11acc136bb728b39f3212ecbfb42fc668f509b5adc9d8ef8be2ee6eaceadce
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}"]
@@ -183,6 +186,36 @@ spec:
           # For the day until which each version has learned
           - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
         envFrom: [*onlineStore]
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    # The log of the API exists only in the database, and the database has no backup
+    - name: save-answers
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [save-answers, --to, "s3://stock-prediction-daily/prediction-log"]
+        env: [*pghost, *pgdatabase, *pgsslmode]
+        envFrom: [{secretRef: {name: r2}}, *onlineStore]
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
+    - name: check-answers
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [check-answers, --source, "s3://stock-prediction-daily"]
+        env:
+          - *pghost
+          - *pgdatabase
+          - *pgsslmode
+          # For the version that gave each answer
+          - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+        envFrom: [{secretRef: {name: r2}}, *onlineStore]
         volumeMounts: *volumeMounts
         resources: *resources
         securityContext: *securityContext
