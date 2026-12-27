@@ -34,6 +34,7 @@ spec:
             - --model-host=vn30-return-5d-prod.localhost
             - --model-name=vn30-return-5d
             - --port=8080
+            - --metrics-port=9090
           env:
             - {name: PGHOST, value: online-store-rw.prod.svc}
             - {name: PGDATABASE, value: store}
@@ -46,6 +47,7 @@ spec:
                 secretKeyRef: {name: online-store-api, key: password}
           ports:
             - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
           # It waits for the database, and that may take a minute
           startupProbe:
             httpGet: {path: /healthz, port: http}

@@ -51,3 +51,14 @@ spec:
         # Which part the pod has: a canary answers a few calls, and main the rest
         - {targetLabel: role, replacement: main}
         - {sourceLabels: [__meta_kubernetes_pod_label_app], regex: .+-canary-predictor, targetLabel: role, replacement: canary}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: prediction-api
+spec:
+  namespaceSelector: {matchNames: [prod]}
+  selector:
+    matchLabels: {app.kubernetes.io/name: prediction-api}
+  podMetricsEndpoints:
+    - port: metrics

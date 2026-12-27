@@ -98,3 +98,92 @@ groups:
         annotations:
           summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires within 7 days
           description: cert-manager should have renewed it weeks ago. `kubectl describe certificate` shows why not.
+
+  - name: model
+    rules:
+      # Midnight of the next session, then 27 hours: 3:00 the night after it. daily may start until 23:30
+      # and run for three hours.
+      - alert: FeaturesTooOld
+        expr: time() - max(cnpg_store_features_next_session_timestamp_seconds) > 27 * 3600
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: The features in the online store are from an old session
+          description: >-
+            The API still answers, from features of an old session. Open http://workflows.localhost, read the
+            red step of daily, and fix its cause before 19:00. That run also fills in the missed session.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#featurestooold
+      - alert: FeatureOutOfRange
+        expr: topk(1, max by (feature) (cnpg_store_drift_share_of_limit{evening="0"})) > 1.5
+        labels: {severity: critical}
+        annotations:
+          summary: Feature {{ $labels.feature }} is {{ $value | printf "%.1f" }} times its limit
+          description: >-
+            A fault in the code or in the prices, not the market. Do not trust the predictions of this evening.
+            Find the fault and run daily again. Do not train: the model would learn the fault.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#featureoutofrange
+      - alert: FeatureStuck
+        expr: topk(1, max by (feature) (cnpg_store_drift_flat{evening="0"}) == 1)
+        labels: {severity: critical}
+        annotations:
+          summary: Feature {{ $labels.feature }} is the same for all stocks
+          description: >-
+            A fault in the code or in the prices, not the market. Do not trust the predictions of this evening.
+            Find the fault and run daily again. Do not train: the model would learn the fault.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#featurestuck
+      # Evenings over 1.5 are broken features, not the market. Two features on the same evening count once.
+      - alert: MarketChanged
+        expr: >-
+          count(
+            max by (evening) (cnpg_store_drift_share_of_limit) > 1
+            and
+            max by (evening) (cnpg_store_drift_share_of_limit) <= 1.5
+          ) >= 3
+        labels: {severity: warning}
+        annotations:
+          summary: The features were unusual in at least 3 of the last 5 sessions
+          description: >-
+            The market moves in a way the model has seldom seen. Trust the predictions less, and consider
+            training earlier.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#marketchanged
+      # increase() extrapolates, so a whole number of calls is compared after rounding
+      - alert: ApiFails
+        expr: >-
+          round(sum(increase(api_requests_total{status=~"5.."}[10m]))) >= 3
+          and
+          sum(increase(api_requests_total{status=~"5.."}[10m]))
+            / sum(increase(api_requests_total[10m]))
+            > 0.05
+        labels: {severity: critical}
+        annotations:
+          summary: The prediction API answered with errors
+          description: The log of the API says whether the database or the model does not answer.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#apifails
+      - alert: ApiSlow
+        expr: >-
+          round(sum(increase(api_request_seconds_count[10m]))) >= 20
+          and
+          histogram_quantile(0.95, sum by (le) (rate(api_request_seconds_bucket[10m]))) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The prediction API is slow
+          description: >-
+            A usual answer takes about 0.01 s. Compare with http://grafana.localhost/d/canary, which shows
+            the time of the model alone.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#apislow
+      # An alert without data never fires. One series of each source is enough: the two queries of the online
+      # store, and the API
+      - alert: ModelNotMeasured
+        expr: >-
+          absent(cnpg_store_features_next_session_timestamp_seconds)
+          or absent(cnpg_store_drift_share_of_limit)
+          or absent(api_requests_total)
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: A series that the alerts of the model need is missing
+          description: >-
+            An alert without data never fires. The predictions may be wrong or missing while nobody is told.
+            Check that the online store and the prediction API export their metrics.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#modelnotmeasured

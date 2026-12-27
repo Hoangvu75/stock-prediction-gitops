@@ -1,0 +1,69 @@
+# What the online store tells Prometheus about its rows. A session is a date in Vietnam, so its time is
+# midnight there. The table `sessions` comes from the calendar of DNSE. Without a row in it, the next
+# weekday counts as the next session.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: online-store-metrics
+  namespace: prod
+  labels:
+    cnpg.io/reload: "true"
+data:
+  queries: |
+    store_features:
+      primary: true
+      target_databases: [store]
+      query: |
+        SELECT
+          extract(epoch FROM (latest.session::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+            AS session_timestamp_seconds,
+          extract(epoch FROM (
+            coalesce(
+              s.next_session,
+              latest.session + CASE extract(isodow FROM latest.session)
+                WHEN 5 THEN 3
+                WHEN 6 THEN 2
+                ELSE 1
+              END
+            )::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
+          )) AS next_session_timestamp_seconds
+        FROM (SELECT max(session) AS session FROM public.predictions) AS latest
+        LEFT JOIN public.sessions s ON s.session = latest.session
+        WHERE latest.session IS NOT NULL
+      metrics:
+        - session_timestamp_seconds:
+            usage: "GAUGE"
+            description: Midnight in Vietnam of the latest session in predictions
+        - next_session_timestamp_seconds:
+            usage: "GAUGE"
+            description: Midnight in Vietnam of the next session
+    store_drift:
+      primary: true
+      target_databases: [store]
+      query: |
+        WITH latest AS (
+          SELECT session, (row_number() OVER (ORDER BY session DESC) - 1)::text AS evening
+          FROM (SELECT DISTINCT session FROM public.drift) AS sessions
+          ORDER BY session DESC
+          LIMIT 5
+        )
+        SELECT
+          d.feature,
+          latest.evening,
+          d.distance / nullif(d.distance_limit, 0) AS share_of_limit,
+          CASE WHEN d.verdict = 'flat' THEN 1 ELSE 0 END AS flat
+        FROM public.drift d
+        JOIN latest ON latest.session = d.session
+      metrics:
+        - feature:
+            usage: "LABEL"
+            description: Feature
+        - evening:
+            usage: "LABEL"
+            description: 0 is the latest session, 4 the oldest of the five
+        - share_of_limit:
+            usage: "GAUGE"
+            description: Distance as a share of the limit
+        - flat:
+            usage: "GAUGE"
+            description: 1 when the verdict is flat

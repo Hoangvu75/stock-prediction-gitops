@@ -37,8 +37,14 @@ spec:
         - - name: predict
             template: predict-session
             when: "{{steps.trading-day.outputs.result}} == true"
+            arguments:
+              parameters:
+                - {name: next-session, value: "{{steps.trading-day.outputs.parameters.next-session}}"}
 
     - name: predict-session
+      inputs:
+        parameters:
+          - {name: next-session, value: ""}
       steps:
         - - {name: ingest, template: ingest}
         - - name: validate
@@ -49,7 +55,11 @@ spec:
             arguments: {parameters: [{name: command, value: features}]}
         - - {name: predict, template: predict}
         - - {name: publish, template: publish}
-        - - {name: materialize, template: materialize}
+        - - name: materialize
+            template: materialize
+            arguments:
+              parameters:
+                - {name: next-session, value: "{{inputs.parameters.next-session}}"}
         # Sessions of the past without predictions, because the machine was off or a run failed. After today,
         # so that they cannot hold up the predictions of today, neither in R2 nor in the database.
         - - {name: published, template: published}
@@ -70,7 +80,7 @@ spec:
         image: &image ghcr.io/hoangvu75/stock-prediction:e26f09c799b413354276bcedf006e45f60743e37@sha256:54bd0c60edc6e5a86cf32650b1fa386a40387fe4b21c1b736151fbe199263841
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
-        args: [trading-day, --date, "{{workflow.parameters.session}}"]
+        args: [trading-day, --date, "{{workflow.parameters.session}}", --next-file, /tmp/next-session]
         envFrom: &dnse
           - secretRef: {name: dnse}
         volumeMounts: &volumeMounts
@@ -83,6 +93,10 @@ spec:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
           capabilities: {drop: [ALL]}
+      outputs:
+        parameters:
+          - name: next-session
+            valueFrom: {path: /tmp/next-session}
 
     - name: ingest
       # Fails while DNSE does not have the prices of this session yet
@@ -158,11 +172,15 @@ spec:
         securityContext: *securityContext
 
     - name: materialize
+      inputs:
+        parameters:
+          - {name: next-session, value: ""}
       retryStrategy: *network
       container:
         image: *image
         command: *command
-        args: [materialize, --source, "s3://stock-prediction-daily", --session, "{{workflow.parameters.session}}"]
+        # The command refuses an empty --next-session, and this step has no shell to leave the option out
+        args: [materialize, --source, "s3://stock-prediction-daily", --session, "{{workflow.parameters.session}}", '{{= inputs.parameters["next-session"] == "" ? "--session=" + workflow.parameters.session : "--next-session=" + inputs.parameters["next-session"] }}']
         env:
           - &pghost {name: PGHOST, value: online-store-rw.prod.svc}
           - &pgdatabase {name: PGDATABASE, value: store}
