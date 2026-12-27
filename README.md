@@ -460,6 +460,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | `ApplicationNotAsInGit` | 15 minutes | Open the application in Argo CD |
 | `CertificateNotRenewed` | 7 days before it expires | `kubectl describe certificate` |
 | `FeaturesTooOld` | A session is over and its features are not there at 3:00 the night after | Open <http://workflows.localhost>, read the red step of `daily`, fix its cause before 19:00. That run also fills in the missed session |
+| `StoreTablesDiffer` | At once | Compare the sessions of both tables. Delete the session that the pipeline never predicted, or load the real one again |
 | `FeatureOutOfRange` | At once | Find the fault, run `daily` again. Do not train |
 | `FeatureStuck` | At once | Find the fault, run `daily` again. Do not train |
 | `MarketChanged` | At once, 3 of the last 5 sessions | Check the news and trust the predictions less. No need to train before Saturday |
@@ -467,7 +468,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | `ApiSlow` | 5 minutes | Compare with <http://grafana.localhost/d/canary> |
 | `ModelNotMeasured` | 30 minutes | Check that the online store and the prediction API export their metrics |
 
-The last seven are about the model and its data. [alerts.md](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md) in stock-prediction explains each of them, in Vietnamese.
+The last eight are about the model and its data. [alerts.md](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md) in stock-prediction explains each of them, in Vietnamese.
 
 The chart adds more than a hundred alerts for Kubernetes and the machine, each with a link to its explanation.
 

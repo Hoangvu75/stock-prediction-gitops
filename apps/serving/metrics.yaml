@@ -27,16 +27,44 @@ data:
               END
             )::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
           )) AS next_session_timestamp_seconds
-        FROM (SELECT max(session) AS session FROM public.predictions) AS latest
+        FROM (SELECT max(session) AS session FROM public.features) AS latest
         LEFT JOIN public.sessions s ON s.session = latest.session
         WHERE latest.session IS NOT NULL
       metrics:
         - session_timestamp_seconds:
             usage: "GAUGE"
-            description: Midnight in Vietnam of the latest session in predictions
+            description: Midnight in Vietnam of the latest session in features
         - next_session_timestamp_seconds:
             usage: "GAUGE"
             description: Midnight in Vietnam of the next session
+    store_tables:
+      primary: true
+      target_databases: [store]
+      query: |
+        WITH latest AS (
+          SELECT greatest(
+            (SELECT max(session) FROM public.features),
+            (SELECT max(session) FROM public.predictions)
+          ) AS session
+        )
+        SELECT count(*) AS unmatched_rows
+        FROM (
+          SELECT f.symbol, f.session
+          FROM public.features AS f
+          CROSS JOIN latest
+          WHERE f.session = latest.session
+        ) AS f
+        FULL JOIN (
+          SELECT p.symbol, p.session
+          FROM public.predictions AS p
+          CROSS JOIN latest
+          WHERE p.session = latest.session
+        ) AS p USING (symbol, session)
+        WHERE f.symbol IS NULL OR p.symbol IS NULL
+      metrics:
+        - unmatched_rows:
+            usage: "GAUGE"
+            description: Rows of the latest session that are only in features or only in predictions
     store_drift:
       primary: true
       target_databases: [store]

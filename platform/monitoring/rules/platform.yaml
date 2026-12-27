@@ -113,6 +113,17 @@ groups:
             The API still answers, from features of an old session. Open http://workflows.localhost, read the
             red step of daily, and fix its cause before 19:00. That run also fills in the missed session.
           runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#featurestooold
+      # The pipeline writes both tables in one transaction, so a difference was made by hand
+      - alert: StoreTablesDiffer
+        expr: max(cnpg_store_tables_unmatched_rows) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ $value }} rows of the latest session are only in features or only in predictions'
+          description: >-
+            The pipeline writes both tables at once, so somebody changed one by hand. The API answers from
+            features, so do not trust it now. Compare the sessions of both tables, delete the session that the
+            pipeline never predicted, or load the real one again.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#storetablesdiffer
       - alert: FeatureOutOfRange
         expr: topk(1, max by (feature) (cnpg_store_drift_share_of_limit{evening="0"})) > 1.5
         labels: {severity: critical}
@@ -172,11 +183,12 @@ groups:
             A usual answer takes about 0.01 s. Compare with http://grafana.localhost/d/canary, which shows
             the time of the model alone.
           runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#apislow
-      # An alert without data never fires. One series of each source is enough: the two queries of the online
+      # An alert without data never fires. One series of each source is enough: the three queries of the online
       # store, and the API
       - alert: ModelNotMeasured
         expr: >-
           absent(cnpg_store_features_next_session_timestamp_seconds)
+          or absent(cnpg_store_tables_unmatched_rows)
           or absent(cnpg_store_drift_share_of_limit)
           or absent(api_requests_total)
         for: 30m
