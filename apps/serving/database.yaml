@@ -34,15 +34,17 @@ spec:
         passwordSecret:
           name: online-store-api
         comment: Reads every table and writes only in schema api
-      # Anyone who can open Grafana can send it queries, so it reads only the tables that are open to everyone
+      # Anyone who can open Grafana can send it queries. They may read everything, since the Gateway answers
+      # only this machine, and change nothing.
       - name: grafana
         ensure: present
         login: true
         inherit: true
         connectionLimit: 10
+        inRoles: [pg_read_all_data]
         passwordSecret:
           name: online-store-grafana
-        comment: Reads the tables with a grant to PUBLIC
+        comment: Reads every table and writes nothing
   storage:
     size: 1Gi
   resources:
