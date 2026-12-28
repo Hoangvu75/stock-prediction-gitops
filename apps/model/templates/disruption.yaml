@@ -1,0 +1,13 @@
+{{- if gt (int .Values.replicas.min) 1 }}
+# A drained node takes one pod at a time, so another one answers
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Values.model }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      serving.kserve.io/inferenceservice: {{ .Values.model }}
+{{- end }}

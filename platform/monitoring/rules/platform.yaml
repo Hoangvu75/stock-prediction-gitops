@@ -183,6 +183,17 @@ groups:
             A usual answer takes about 0.01 s. Compare with http://grafana.localhost/d/canary, which shows
             the time of the model alone.
           runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#apislow
+      # A counter that rose by any amount means at least one answer, whatever increase() extrapolates
+      - alert: ApiWithoutDatabase
+        expr: sum(increase(api_answers_without_database_total[5m])) > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: The prediction API answered from memory, without the online store
+          description: >-
+            The online store did not answer. The answers are still right until the next run of daily, but they
+            are missing in prediction_log. Look at the pod online-store-1 in prod.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#apiwithoutdatabase
       # An alert without data never fires. One series of each source is enough: the three queries of the online
       # store, and the API
       - alert: ModelNotMeasured

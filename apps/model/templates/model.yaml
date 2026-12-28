@@ -6,8 +6,8 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   predictor:
-    minReplicas: 1
-    maxReplicas: 1
+    minReplicas: {{ .Values.replicas.min }}
+    maxReplicas: {{ .Values.replicas.max }}
     automountServiceAccountToken: false
     model:
       modelFormat: {name: mlflow}
