@@ -1,0 +1,18 @@
+kyverno:
+  # Only admission: nothing here generates or deletes objects, and nobody reads the reports
+  backgroundController: {enabled: false}
+  cleanupController: {enabled: false}
+  reportsController: {enabled: false}
+  features:
+    admissionReports: {enabled: false}
+    aggregateReports: {enabled: false}
+    policyReports: {enabled: false}
+    validatingAdmissionPolicyReports: {enabled: false}
+    backgroundScan: {enabled: false}
+    protectGenerationLabels: {enabled: false}
+  admissionController:
+    replicas: 1 # one node
+    container:
+      resources:
+        requests: {cpu: 20m, memory: 128Mi}
+        limits: {memory: 384Mi}
