@@ -67,9 +67,10 @@ spec:
         - - {name: publish-backfill, template: publish-backfill}
         - - {name: materialize-backfill, template: materialize}
         # Last, because no prediction needs them. Together, because none of them needs another one: the sessions
-        # of the past whose answer is known by now, what the API said since the last run, and whether the
-        # features still look like the ones that the model learned from.
+        # of the past whose answer is known by now, what the API said since the last run, whether the features
+        # still look like the ones that the model learned from, and data for a feature of the future.
         - - {name: score, template: score}
+          - {name: save-foreign, template: save-foreign}
           - {name: save-answers, template: save-answers}
           - {name: check-answers, template: check-answers}
           - {name: drift, template: drift}
@@ -77,7 +78,7 @@ spec:
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:b77a5f6f62855b8e2d7c0300d7bbebcf0dfc1a9e@sha256:a45a6ba12eb0794452ef95d3283ef72d5c74fe6c285790f08b8aec3e6fd24f24
+        image: &image ghcr.io/hoangvu75/stock-prediction:f41fc403b0c79b20396f4131ab90d3247ab7a3fa@sha256:b2609555f57c9681ea8082a833d001dc17fbf5b4297e4bd1570a6977eaf3eebc
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}", --next-file, /tmp/next-session]
@@ -213,6 +214,18 @@ spec:
         resources: *resources
         securityContext: *securityContext
 
+    # DNSE shows nothing before April 2026 and does not say how long it keeps a day. No feature uses it yet
+    - name: save-foreign
+      retryStrategy: *network
+      container:
+        image: *image
+        command: *command
+        args: [save-foreign, --to, "s3://stock-prediction-daily/foreign", --session, "{{workflow.parameters.session}}"]
+        envFrom: [{secretRef: {name: dnse}}, {secretRef: {name: r2}}]
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+
     # The log of the API exists only in the database, and the database has no backup
     - name: save-answers
       retryStrategy: *network
@@ -266,7 +279,7 @@ spec:
     - name: draw-drift
       retryStrategy: *network
       container:
-        image: ghcr.io/hoangvu75/stock-prediction:b77a5f6f62855b8e2d7c0300d7bbebcf0dfc1a9e-reports@sha256:4bde7315fdcc33b6c66dc14948900b646de40980cd72b0e1c6e75aa888b2b2e0
+        image: ghcr.io/hoangvu75/stock-prediction:f41fc403b0c79b20396f4131ab90d3247ab7a3fa-reports@sha256:7a6a01094e468df75607caf7a74fca5578b47d3ce6532f528f2acb3f50b7471a
         command: [python, /app/drift_report.py]
         args: [/data/drift, --url, "http://evidently.pipeline.svc"]
         volumeMounts: *rcloneMounts

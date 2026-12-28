@@ -175,6 +175,7 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `materialize-backfill` | Copies those to the online store | As for `materialize` |
 | `score` | Compares the predictions of 5 sessions ago and earlier with the real prices, for <http://grafana.localhost/d/model> | The database or MLflow does not answer |
 | `save-answers` | Copies what the prediction API answered from the database to `stock-prediction-daily/prediction-log/` in R2, one file per day | The database does not answer, or R2 refuses the token |
+| `save-foreign` | Copies what foreign investors bought and sold from DNSE to `stock-prediction-daily/foreign/` in R2, one file per session, also the sessions missed so far. No feature uses it yet | DNSE does not answer or has too few symbols, or R2 refuses the token |
 | `check-answers` | Computes every new answer again from the features in R2. A difference shows on the same page and does not fail the step | R2 refuses the token, or the database or MLflow does not answer |
 | `check-drift` | Compares the features of each session with the data that its version learned from, which `train` keeps in MLflow. An unusual feature shows on the same page and does not fail the step | R2 refuses the token, the database or MLflow does not answer, or the run of the version has no `reference.parquet` (versions before 9 got theirs by hand) |
 | `draw-drift` | Draws the same comparison with [Evidently](https://www.evidentlyai.com/), one report per session on <http://evidently.localhost> | The page does not answer |

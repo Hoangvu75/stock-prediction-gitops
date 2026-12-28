@@ -24,7 +24,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: evidently
-          image: ghcr.io/hoangvu75/stock-prediction:b77a5f6f62855b8e2d7c0300d7bbebcf0dfc1a9e-reports@sha256:4bde7315fdcc33b6c66dc14948900b646de40980cd72b0e1c6e75aa888b2b2e0
+          image: ghcr.io/hoangvu75/stock-prediction:f41fc403b0c79b20396f4131ab90d3247ab7a3fa-reports@sha256:7a6a01094e468df75607caf7a74fca5578b47d3ce6532f528f2acb3f50b7471a
           command: [evidently, ui, --workspace, /workspace, --host, 0.0.0.0, --port, "8000"]
           ports:
             - {name: http, containerPort: 8000}
