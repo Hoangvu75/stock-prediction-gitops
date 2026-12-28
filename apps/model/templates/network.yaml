@@ -1,0 +1,25 @@
+# The pods of `version` and of the canary
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Values.model }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  endpointSelector:
+    matchLabels:
+      serving.kserve.io/inferenceservice: {{ .Values.model }}
+  ingress:
+    - fromEntities: [ingress]
+      toPorts: [{ports: [{port: "8080", protocol: TCP}]}]
+    {{- if ne .Values.environment "staging" }}
+    # promote calls the Service of the predictor, not the Gateway
+    - fromEndpoints:
+        - matchLabels: {job-name: promote}
+      toPorts: [{ports: [{port: "8080", protocol: TCP}]}]
+    {{- end }}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: monitoring
+      toPorts: [{ports: [{port: "9090", protocol: TCP}]}]

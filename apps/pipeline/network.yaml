@@ -1,0 +1,16 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: evidently
+  namespace: pipeline
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/name: evidently}
+  ingress:
+    - fromEntities: [ingress]
+      toPorts: [{ports: [{port: "8000", protocol: TCP}]}]
+    # draw-drift, whose pods have no label of their own
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: pipeline
+      toPorts: [{ports: [{port: "8000", protocol: TCP}]}]

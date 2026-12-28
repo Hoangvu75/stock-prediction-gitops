@@ -519,6 +519,30 @@ cosign verify ghcr.io/hoangvu75/stock-prediction:<commit> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+## Network
+
+The pods below accept connections only from the callers listed here. The rules are in a `network.yaml` next to each
+component. Other pods, and connections going out, have no limit. The browser and every call through the Gateway count
+as "Gateway". Kubernetes itself, for probes and `kubectl exec`, always gets through. Prometheus may also read the
+metrics of each of these pods, and the operator of CloudNativePG may reach its databases. A connection from a caller
+that is not listed gets no answer and ends in a timeout, so add the new caller to `network.yaml` first.
+
+| Pods | Port | Callers |
+|---|---|---|
+| MLflow | 5000 | Gateway; every pod in `pipeline`, `prod` and `staging` |
+| Database of MLflow | 5432 | MLflow |
+| Online store | 5432 | Prediction API; every pod in `pipeline`; Grafana |
+| Prediction API | 8080 | Gateway |
+| Model server | 8080 | Gateway; in prod also `promote` |
+| Evidently | 8000 | Gateway; every pod in `pipeline` |
+| Vault | 8200 | Gateway; Vault Secrets Operator |
+
+This shows the connections that were refused:
+
+```sh
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --last 50
+```
+
 ## Layout
 
 | Path | Contents |
