@@ -494,6 +494,31 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 - **Read the metrics of a new component:** add a PodMonitor or ServiceMonitor in
   `platform/monitoring/templates/monitors.yaml`.
 
+## Signed images
+
+The CI of [stock-prediction](https://github.com/Hoangvu75/stock-prediction) signs every image that it builds from
+`main`, with [cosign](https://github.com/sigstore/cosign) and without a key: the certificate names the workflow and
+the branch. In `pipeline`, `prod` and `staging`, [Kyverno](https://kyverno.io/) starts an image of this project only
+with that signature. An image from a laptop or from a pull request gets this answer:
+
+```
+denied the request: Policy signed-images failed: This image was not signed by the CI of stock-prediction on main
+```
+
+- **It checks only new pods.** A pod that runs already is never stopped, and other images are not checked.
+- **While Kyverno is down**, no new pod of this project starts. The pods that run, the database and everything else
+  go on. `ApplicationNotAsInGit` fires for `kyverno`.
+- **Images from before 2026-12-28 have no signature.** To go back to such code, revert to it on `main` of
+  stock-prediction, and the CI builds and signs a new image.
+
+Check an image by hand:
+
+```sh
+cosign verify ghcr.io/hoangvu75/stock-prediction:<commit> \
+  --certificate-identity https://github.com/Hoangvu75/stock-prediction/.github/workflows/ci.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Layout
 
 | Path | Contents |
@@ -520,6 +545,7 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
 | 5 | CloudNativePG, the operator for PostgreSQL, with its backup plugin | The plugin needs a certificate |
 | 5 | Vault | Healthy once it is open |
 | 6 | Vault Secrets Operator | Copies secrets from Vault into Kubernetes Secrets |
+| 6 | Kyverno, with the policy for [signed images](#signed-images) | Before the first pod that it checks |
 | 7 | MLflow and its database | Needs both operators |
 | 7 | Monitoring: Prometheus, Alertmanager, Grafana | Nothing waits for it |
 | 7 | Argo Workflows | Nothing before the pipelines needs it |

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kyverno-platform
+version: 0.0.0
+dependencies:
+  - name: kyverno
+    version: 3.10.0
+    repository: https://kyverno.github.io/kyverno/

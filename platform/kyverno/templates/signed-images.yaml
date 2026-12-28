@@ -1,0 +1,45 @@
+# An image of this project runs only if the CI of its repository built it from `main`. The CI signs without a
+# key: the certificate names the workflow and the branch, and this policy asks for exactly those.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: signed-images
+  annotations:
+    # After the definitions of Kyverno and its webhook
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration: {timeoutSeconds: 30} # asks the registry and Sigstore, then remembers for an hour
+  autogen: {podControllers: {controllers: []}} # only pods, whatever creates them
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kubernetes.io/metadata.name, operator: In, values: [pipeline, prod, staging]}
+    resourceRules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods, pods/ephemeralcontainers]}
+  matchConditions:
+    # Argo changes labels and finalizers of pods that ended long ago, whose image may be older than the signatures
+    - name: new-or-changed
+      expression: request.operation == 'CREATE' || object.spec != oldObject.spec
+    # Kubernetes itself reads this, so the database can start while Kyverno is down
+    - name: image-of-this-project
+      expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])
+        + object.spec.?ephemeralContainers.orValue([])).exists(c, c.image.contains('hoangvu75/stock-prediction'))
+  matchImageReferences:
+    - glob: ghcr.io/hoangvu75/stock-prediction*
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/Hoangvu75/stock-prediction/.github/workflows/ci.yaml@refs/heads/main
+        ctlog: {url: https://rekor.sigstore.dev}
+  validations:
+    - expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers)
+        .map(image, verifyImageSignatures(image, [attestors.ci])).all(signatures, signatures > 0)
+      message: This image was not signed by the CI of stock-prediction on main
