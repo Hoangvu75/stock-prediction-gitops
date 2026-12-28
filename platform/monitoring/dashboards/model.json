@@ -37,6 +37,18 @@
       "tags": []
     },
     {
+      "title": "Data",
+      "type": "link",
+      "url": "/d/data",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
       "title": "Features in Evidently",
       "type": "link",
       "url": "http://evidently.localhost",

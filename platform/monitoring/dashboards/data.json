@@ -1,0 +1,525 @@
+{
+  "uid": "data",
+  "title": "Data",
+  "tags": [
+    "platform"
+  ],
+  "schemaVersion": 41,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "editable": true,
+  "links": [
+    {
+      "title": "Overview",
+      "type": "link",
+      "url": "/d/overview",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Model",
+      "type": "link",
+      "url": "/d/model",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Canary",
+      "type": "link",
+      "url": "/d/canary",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "timezone": "Asia/Ho_Chi_Minh",
+  "graphTooltip": 0,
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "session",
+        "label": "Session",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "online-store"
+        },
+        "definition": "SELECT DISTINCT session::text FROM predictions ORDER BY 1 DESC",
+        "query": "SELECT DISTINCT session::text FROM predictions ORDER BY 1 DESC",
+        "refresh": 1,
+        "sort": 0,
+        "regex": "",
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      },
+      {
+        "type": "query",
+        "name": "symbol",
+        "label": "Stock",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "online-store"
+        },
+        "definition": "SELECT DISTINCT symbol FROM predictions WHERE session = ${session:sqlstring} ORDER BY 1",
+        "query": "SELECT DISTINCT symbol FROM predictions WHERE session = ${session:sqlstring} ORDER BY 1",
+        "refresh": 1,
+        "sort": 0,
+        "regex": "",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Predictions",
+      "description": "What the pipeline predicted that evening for the next 5 sessions. Rank 1 is the highest prediction.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "-- Ranked among all stocks of the session, so that choosing stocks does not change the rank\nSELECT rank AS \"Rank\", symbol AS \"Stock\", prediction AS \"Prediction\",\n  model_version AS \"Version\"\nFROM (\n  SELECT symbol, prediction, model_version, rank() OVER (ORDER BY prediction DESC) AS rank\n  FROM predictions WHERE session = ${session:sqlstring}\n) p\nWHERE symbol IN (${symbol:sqlstring}) ORDER BY rank, symbol"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70
+          },
+          "noValue": "no prediction for this session"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prediction"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Features",
+      "description": "What the model received that evening.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT symbol AS \"Stock\",\n  (features->>'ret_1')::float8 AS \"ret_1\",\n  (features->>'ret_5')::float8 AS \"ret_5\",\n  (features->>'ret_10')::float8 AS \"ret_10\",\n  (features->>'ret_20')::float8 AS \"ret_20\",\n  (features->>'ret_60')::float8 AS \"ret_60\",\n  (features->>'volatility_20')::float8 AS \"volatility_20\",\n  (features->>'range_20')::float8 AS \"range_20\",\n  (features->>'close_to_ma_20')::float8 AS \"close_to_ma_20\",\n  (features->>'close_to_ma_60')::float8 AS \"close_to_ma_60\",\n  (features->>'rsi_14')::float8 AS \"rsi_14\",\n  (features->>'volume_ratio_20')::float8 AS \"volume_ratio_20\",\n  (features->>'market_ret_1')::float8 AS \"market_ret_1\",\n  (features->>'market_ret_5')::float8 AS \"market_ret_5\",\n  (features->>'market_ret_20')::float8 AS \"market_ret_20\",\n  (features->>'excess_ret_5')::float8 AS \"excess_ret_5\",\n  (features->>'excess_ret_20')::float8 AS \"excess_ret_20\",\n  (features->>'day_of_week')::float8 AS \"day_of_week\",\n  (features->>'month')::float8 AS \"month\"\nFROM features WHERE session = ${session:sqlstring} AND symbol IN (${symbol:sqlstring}) ORDER BY symbol"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 145
+          },
+          "decimals": 4,
+          "noValue": "no features for this session"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rsi_14"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "day_of_week"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "month"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "frozenColumns": {
+          "left": 1
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Features compared with what the model learned",
+      "description": "All stocks of that session together. Distance: how far the values are from the ones the model learned from. Above 100% is unusual.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT feature AS \"Feature\", median AS \"Median tonight\", learned_median AS \"Median learned\",\n  distance / nullif(distance_limit, 0) AS \"Distance (100% = the limit)\", verdict AS \"Verdict\"\nFROM drift WHERE session = ${session:sqlstring}\nORDER BY array_position(ARRAY['ret_1', 'ret_5', 'ret_10', 'ret_20', 'ret_60', 'volatility_20', 'range_20',\n  'close_to_ma_20', 'close_to_ma_60', 'rsi_14', 'volume_ratio_20', 'market_ret_1', 'market_ret_5', 'market_ret_20',\n  'excess_ret_5', 'excess_ret_20', 'day_of_week', 'month'], feature), feature, model_version"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70
+          },
+          "noValue": "this session was not compared"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Median tonight"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Median learned"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Distance (100% = the limit)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "usual": {
+                        "text": "usual",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "far": {
+                        "text": "far from what it learned",
+                        "color": "red",
+                        "index": 1
+                      },
+                      "flat": {
+                        "text": "the same for all stocks",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Answers of the API",
+      "description": "The newest 200 answers for the chosen stocks, for any session.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT answered_at AS \"When (VN time)\", symbol AS \"Stock\", session::text AS \"Session\",\n  prediction AS \"Prediction\", model_version AS \"Version\"\nFROM api.prediction_log WHERE symbol IN (${symbol:sqlstring})\nORDER BY answered_at DESC, id DESC LIMIT 200"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70
+          },
+          "noValue": "no answer yet"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "When (VN time)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:DD/MM HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prediction"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Sessions",
+      "description": "Each trading session and the one after it. The newest 10.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT session::text AS \"Session\", next_session::text AS \"Next session\" FROM sessions ORDER BY session DESC LIMIT 10"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70
+          },
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}
