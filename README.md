@@ -166,7 +166,7 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `trading-day` | Asks DNSE whether the stock exchange is open today. If not, the run ends here, successfully | DNSE does not answer |
 | `ingest` | Downloads the prices, and tries again every 10 minutes for an hour and a half | A symbol has no price for today |
 | `validate`, `features` | Checks the prices and computes the features | A rule is broken. The log names the symbol and the day |
-| `predict` | Predicts with the champion from MLflow | MLflow has no champion or does not answer |
+| `predict` | Predicts with the champion from MLflow | The champion [is not the version of prod](#the-champion-is-not-the-version-of-prod), or MLflow does not answer |
 | `publish` | Copies prices, features and predictions to `stock-prediction-daily/<session>/` in R2 | R2 refuses the token |
 | `materialize` | Copies features and predictions from R2 to the online store: this session and every one missing there | R2 refuses the token, or the database does not answer |
 | `published` | Lists the sessions that have predictions in R2 | R2 refuses the token |
@@ -187,6 +187,18 @@ command. Running a session again replaces its files.
 ```sh
 argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/daily -p session=$(date +%F) --watch
 ```
+
+### The champion is not the version of prod
+
+The log of `predict` says `predicted nothing: the champion is version 3, but the approved version is 8`. The approved
+version is the one in `apps/model/environments/prod.yaml`. The champion is an alias in MLflow that the job `promote`
+moves after a merge, so somebody moved it by hand, or the last `promote` failed. Nothing wrong was published, and the
+API still answers for the session before.
+
+1. Press Sync on `model-prod` in Argo CD. `promote` runs again and moves the alias back.
+2. Run `daily` again for that session, with the command above.
+
+### The training pipeline
 
 `weekly` runs on Saturday at 9:00, or later in the weekend if the machine was off, until Sunday 21:00:
 
@@ -344,6 +356,7 @@ The model is served in `staging` and in `prod`. The version of each is one line 
 | `apps/model/templates/runtime.yaml` | The server. It uses the image that trained the model, because another version of LightGBM or other features could change the predictions without an error |
 | `apps/model/templates/model.yaml` | The InferenceService. It loads `mlflow://vn30-return-5d/<version>` |
 | `apps/model/templates/jobs.yaml` | smoke-test, check-staging and promote, as hooks of Argo CD |
+| `apps/model/templates/approved.yaml` | Tells `daily` which version prod serves |
 | `apps/serving/storage.yaml` | Teaches KServe the prefix `mlflow://`: a container that downloads the version from MLflow before the server starts |
 | `apps/serving/credentials.yaml` | The passwords of the online store, from Vault |
 | `apps/serving/database.yaml` | PostgreSQL `online-store`, a copy of what `daily` writes to R2, and the schema of the prediction API |

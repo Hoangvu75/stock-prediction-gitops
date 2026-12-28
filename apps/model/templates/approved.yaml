@@ -1,0 +1,14 @@
+{{- if eq .Values.environment "prod" }}
+# The version that prod serves, for `daily`: it predicts nothing when the champion is another one. Anybody who
+# reaches MLflow can move that alias, but only a merged pull request changes this.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: approved-model
+  namespace: pipeline
+  annotations:
+    # After the server of the version is ready. If it never is, prod and `daily` both stay on the old version.
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  version: {{ .Values.version | quote }}
+{{- end }}
