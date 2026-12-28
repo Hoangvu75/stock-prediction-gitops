@@ -477,6 +477,40 @@ tests:
     promql_expr_test:
       - {expr: 'ALERTS{alertname="ApiSlow"}', eval_time: 20m}
 
+  - name: One answer without the database, from one of the two pods
+    interval: 1m
+    input_series:
+      # Answered without it before the test, and stands still since
+      - series: 'api_answers_without_database_total{namespace="prod", pod="prediction-api-a"}'
+        values: 3x40
+      # One answer between minute 10 and 11
+      - series: 'api_answers_without_database_total{namespace="prod", pod="prediction-api-b"}'
+        values: 0x10 1x30
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ApiWithoutDatabase}
+      - {eval_time: 12m, alertname: ApiWithoutDatabase}
+      - eval_time: 13m
+        alertname: ApiWithoutDatabase
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: The prediction API answered from memory, without the online store
+              description: >-
+                The online store did not answer. The answers are still right until the next run of daily, but they
+                are missing in prediction_log. Look at the pod online-store-1 in prod.
+              runbook_url: https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md#apiwithoutdatabase
+      - {eval_time: 17m, alertname: ApiWithoutDatabase}
+
+  - name: Both pods of the prediction API answered with the database
+    interval: 1m
+    input_series:
+      - series: 'api_answers_without_database_total{namespace="prod", pod="prediction-api-a"}'
+        values: 0x30
+      - series: 'api_answers_without_database_total{namespace="prod", pod="prediction-api-b"}'
+        values: 0x30
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="ApiWithoutDatabase"}', eval_time: 20m}
+
   - name: Everything about the model is measured
     interval: 1m
     input_series:

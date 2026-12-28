@@ -1,6 +1,8 @@
 environment: prod
 # A pull request that changes this line deploys that version to prod. It must have passed in staging before.
 version: 8
+# One pod may be lost while the other answers. KServe's autoscaler adds pods at 80 % CPU, up to max.
+replicas: {min: 2, max: 4}
 # To try another version on a part of the calls first, add this block. `traffic` is that part in percent, and
 # `version` answers the rest. For all calls, change `version` and remove the block in one pull request.
 # canary:

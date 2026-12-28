@@ -369,8 +369,11 @@ half an hour. To bring any other version to production, change one line and merg
    staging and compares each answer with the model run directly. It writes the verdict to MLflow as the tag `staging`,
    and records that the image passed as well.
 2. `version` in `prod.yaml`. The job `check-staging` runs before anything changes: without a passed gate and a passed
-   `staging`, Argo CD stops and the running version stays. Then the old pod answers until the new one is ready, and
-   the job `promote` moves the alias `champion`, with which `daily` predicts.
+   `staging`, Argo CD stops and the running version stays. Then the old pods answer until the new ones are ready,
+   and the job `promote` moves the alias `champion`, with which `daily` predicts.
+
+Prod answers with at least two pods of the model and two of the prediction API, so one may be lost, for example
+on a drained node, while the other answers. KServe adds pods of the model at 80 % CPU, up to four. Staging has one.
 
 A new image of the model server needs no second pull request. Staging and prod get it together, and `check-staging`
 holds prod back until `smoke-test` has passed with it.
@@ -419,8 +422,8 @@ canary:
 <http://grafana.localhost/d/canary> shows the two versions next to each other: calls, errors, time and what they
 predict. `model-prod` in Argo CD has a button that opens it. Then one more pull request ends the trial:
 
-- **All calls:** set `version` to the version of the canary and remove the block. The old pod answers until the new
-  one is ready, as always.
+- **All calls:** set `version` to the version of the canary and remove the block. The old pods answer until the new
+  ones are ready, as always.
 - **Stop:** remove the block, or revert the pull request that added it.
 
 During the trial the alias `champion` stays on `version`, so `daily` does not notice the canary. Two things to know:
@@ -479,9 +482,10 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | `MarketChanged` | At once, 3 of the last 5 sessions | Check the news and trust the predictions less. No need to train before Saturday |
 | `ApiFails` | At once, 3 errors and more than 5% in 10 minutes | Read the log of the API |
 | `ApiSlow` | 5 minutes | Compare with <http://grafana.localhost/d/canary> |
+| `ApiWithoutDatabase` | 2 minutes, after one answer without the online store in the last 5 | Look at the pod `online-store-1` in `prod` |
 | `ModelNotMeasured` | 30 minutes | Check that the online store and the prediction API export their metrics |
 
-The last eight are about the model and its data. [alerts.md](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md) in stock-prediction explains each of them, in Vietnamese.
+The last nine are about the model and its data. [alerts.md](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/notes/alerts.md) in stock-prediction explains each of them, in Vietnamese.
 
 The chart adds more than a hundred alerts for Kubernetes and the machine, each with a link to its explanation.
 
@@ -540,7 +544,7 @@ that is not listed gets no answer and ends in a timeout, so add the new caller t
 This shows the connections that were refused:
 
 ```sh
-kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --last 50
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --drop-reason-desc POLICY_DENIED --last 50
 ```
 
 ## Layout
