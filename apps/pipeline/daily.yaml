@@ -77,7 +77,7 @@ spec:
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:560460e25e6474e1a410dd13bd0f1e9523d91a42@sha256:7b45612edbd816fe14470c4f86044231aaf989a53fb55ecbad049bf1ed4427e8
+        image: &image ghcr.io/hoangvu75/stock-prediction:b77a5f6f62855b8e2d7c0300d7bbebcf0dfc1a9e@sha256:a45a6ba12eb0794452ef95d3283ef72d5c74fe6c285790f08b8aec3e6fd24f24
         # Without it, Argo asks the registry for the entrypoint of the image
         command: &command [stock-prediction]
         args: [trading-day, --date, "{{workflow.parameters.session}}", --next-file, /tmp/next-session]
@@ -266,7 +266,7 @@ spec:
     - name: draw-drift
       retryStrategy: *network
       container:
-        image: ghcr.io/hoangvu75/stock-prediction:560460e25e6474e1a410dd13bd0f1e9523d91a42-reports@sha256:192c74eebd0df3202d0364f0e45058dc524e3eaf495bce65f9b3b5c7beddb2f7
+        image: ghcr.io/hoangvu75/stock-prediction:b77a5f6f62855b8e2d7c0300d7bbebcf0dfc1a9e-reports@sha256:4bde7315fdcc33b6c66dc14948900b646de40980cd72b0e1c6e75aa888b2b2e0
         command: [python, /app/drift_report.py]
         args: [/data/drift, --url, "http://evidently.pipeline.svc"]
         volumeMounts: *rcloneMounts
