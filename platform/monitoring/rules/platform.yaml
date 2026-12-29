@@ -69,11 +69,13 @@ groups:
           runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
       - alert: PipelineFailed
         # Until a later run of the whole pipeline succeeds. Not for news, which runs again within the hour.
+        # explain-session is how explain runs by hand for a session of the past: all of it but the calendar.
         expr: >-
-          max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", template!="news", phase=~"Failed|Error"})
-          > (max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", phase="Succeeded"})
-          or max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly"}) * 0)
-        labels: {severity: critical}
+          max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly|explain|explain-session", template!="news", phase=~"Failed|Error"})
+          > (max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly|explain|explain-session", phase="Succeeded"})
+          or max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly|explain|explain-session"}) * 0)
+        # An explanation that is missing harms nobody
+        labels: {severity: '{{ if eq $labels.template "explain" }}warning{{ else }}critical{{ end }}'}
         annotations:
           summary: The last run of the pipeline {{ $labels.template }} failed
           description: Open http://workflows.localhost/workflows/{{ $labels.namespace }} and read the log of the red step.
