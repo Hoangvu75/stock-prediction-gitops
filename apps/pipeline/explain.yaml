@@ -1,0 +1,106 @@
+# Why each stock that moved 2 % or more did so, asked of a language model with the news of the evening. The model
+# runs in the container `ollama` on the same machine, outside the cluster: bootstrap/ollama.sh creates it.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: explain
+  namespace: pipeline
+spec:
+  entrypoint: explain
+  arguments:
+    parameters:
+      - {name: session, description: "The trading session, for example 2026-12-28"}
+  serviceAccountName: pipeline
+  automountServiceAccountToken: false
+  executor: {serviceAccountName: executor}
+  activeDeadlineSeconds: 3600
+  ttlStrategy: {secondsAfterCompletion: 1209600}
+  # The pods of a failed run stay as long as the run, for their logs
+  podGC: {strategy: OnPodSuccess}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  volumes:
+    - {name: tmp, emptyDir: {}}
+  templates:
+    - name: explain
+      steps:
+        - - {name: trading-day, template: trading-day}
+        - - name: explain-session
+            template: explain-session
+            when: "{{steps.trading-day.outputs.result}} == true"
+
+    # On its own, so that it can be started by hand for a session of the past: DNSE has a calendar only for today
+    - name: explain-session
+      steps:
+        # First, because the hourly run may be from before the news of this evening
+        - - name: save-news
+            templateRef: {name: news, template: save-news}
+        - - {name: nightly, template: nightly}
+
+    - name: trading-day
+      retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
+      container:
+        image: &image ghcr.io/hoangvu75/stock-prediction:ca1fbccc6c22f5ba3b12d9a786883a525047ad2d@sha256:6b085d7ac42a5bf2c0e421c3cf68bc768dc813a4d7f734f9991ce9d603a1d028
+        # Without it, Argo asks the registry for the entrypoint of the image
+        command: [stock-prediction]
+        # Nothing here needs the next session. The file only keeps the command the same as in daily
+        args: [trading-day, --date, "{{workflow.parameters.session}}", --next-file, /tmp/next-session]
+        envFrom:
+          - secretRef: {name: dnse}
+        volumeMounts: &volumeMounts
+          - {name: tmp, mountPath: /tmp}
+        resources: &resources
+          requests: {cpu: 200m, memory: 512Mi}
+          limits: {memory: 1Gi}
+        securityContext: &securityContext
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+
+    # Fails while there is no news from after the close. Running it again is safe: one transaction replaces the
+    # answers of the session.
+    - name: nightly
+      retryStrategy: *network
+      container:
+        image: *image
+        command: [explain-moves]
+        args: [nightly, --session, "{{workflow.parameters.session}}", --source, "s3://stock-prediction-daily"]
+        env:
+          # For a trace of each question
+          - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlflow.svc"}
+          # The container `ollama` in the Docker network `kind`. The dot at the end keeps the cluster from trying
+          # its own names first
+          - {name: OLLAMA_URL, value: "http://ollama.kind.:11434"}
+          - {name: PGHOST, value: online-store-rw.prod.svc}
+          - {name: PGDATABASE, value: store}
+          - {name: PGSSLMODE, value: require}
+        envFrom:
+          - secretRef: {name: r2}
+          - secretRef: {name: online-store}
+        volumeMounts: *volumeMounts
+        resources: *resources
+        securityContext: *securityContext
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: explain
+  namespace: pipeline
+spec:
+  schedules: ["5 21 * * 1-5"] # after daily, and late enough for the news about the close at 15:00
+  timezone: Asia/Ho_Chi_Minh
+  # When the machine was off at 21:05, it may still start until 23:30. After midnight the session would be
+  # one of the past, for which DNSE has no calendar.
+  startingDeadlineSeconds: 8700
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 10
+  failedJobsHistoryLimit: 10
+  workflowSpec:
+    workflowTemplateRef: {name: explain}
+    arguments:
+      parameters:
+        # 21:05 in Vietnam is the same date in UTC
+        - {name: session, value: "{{=sprig.trunc(10, workflow.scheduledTime)}}"}

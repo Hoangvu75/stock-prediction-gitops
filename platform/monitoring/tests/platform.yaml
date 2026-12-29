@@ -88,6 +88,37 @@ tests:
       - expr: ALERTS{alertname="PipelineFailed", alertstate="firing", template=~"daily|busy"}
         eval_time: 50m
 
+  - name: Explanations that fail on the same evening as daily, and succeed later
+    interval: 1m
+    input_series:
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="daily", workflow="monday", phase="Failed"}'
+        values: _x9 1000x50
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="explain", workflow="monday", phase="Failed"}'
+        values: _x9 1000x50
+      # One step by hand repairs nothing else
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="explain", workflow="step", entrypoint="nightly", phase="Succeeded"}'
+        values: _x14 1500x45
+      # By hand, as for a session of the past
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="explain", workflow="monday-again", entrypoint="explain-session", phase="Succeeded"}'
+        values: _x29 2000x30
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="explain", workflow="tuesday", phase="Failed"}'
+        values: _x39 3000x20
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="explain", workflow="wednesday", phase="Succeeded"}'
+        values: _x49 4000x10
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="PipelineFailed"}', eval_time: 5m}
+      - expr: ALERTS{alertname="PipelineFailed", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineFailed", alertstate="firing", namespace="pipeline", severity="critical", template="daily"}', value: 1}
+          - {labels: 'ALERTS{alertname="PipelineFailed", alertstate="firing", namespace="pipeline", severity="warning", template="explain"}', value: 1}
+      - {expr: 'ALERTS{alertname="PipelineFailed", template="explain"}', eval_time: 35m}
+      - expr: ALERTS{alertname="PipelineFailed", alertstate="firing", template="explain"}
+        eval_time: 45m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="PipelineFailed", alertstate="firing", namespace="pipeline", severity="warning", template="explain"}', value: 1}
+      - {expr: 'ALERTS{alertname="PipelineFailed", template="explain"}', eval_time: 55m}
+
   - name: News that fail for more than a day, then are collected again
     interval: 4m # longer gaps count as missing data
     input_series:

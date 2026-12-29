@@ -78,3 +78,10 @@ if systemctl --user show-environment >/dev/null 2>&1; then
 else
   echo "skipped, because this machine has no systemd. Run this script again after every reboot"
 fi
+
+step "Ollama: the language model that explains why a stock moved"
+if nvidia-smi --list-gpus >/dev/null 2>&1; then
+  bootstrap/ollama.sh
+else
+  echo "skipped, because this machine has no NVIDIA GPU. Everything but the pipeline explain works without it"
+fi

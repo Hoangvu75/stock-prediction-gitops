@@ -228,6 +228,27 @@ argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/
 |---|---|---|
 | `save-news` | Adds the new items of public RSS feeds to `stock-prediction-daily/news/` in R2, one file per day. No feature uses them yet | The feeds do not answer, or R2 refuses the token. The next run makes up for it |
 
+### The explanations
+
+`explain` runs at 21:05 Vietnam time from Monday to Friday, or later if the machine was off, until 23:30. It asks a
+language model why each stock that moved 2 % or more did so, for <http://grafana.localhost/d/moves>:
+
+| Step | Does | Fails when |
+|---|---|---|
+| `trading-day` | Asks DNSE whether the stock exchange is open today. If not, the run ends here, successfully | DNSE does not answer |
+| `save-news` | Collects the news of the evening, as `news` does | As for `news` |
+| `nightly` | Asks the model about each stock, writes the answers to the table `explanations` of the online store and a trace of each question to MLflow (experiment `explain-moves`) | There is no news from after the close yet, R2 refuses the token, or Ollama or the database does not answer |
+
+The model runs in [Ollama](https://ollama.com/), in a container next to the cluster that `bootstrap/ollama.sh` creates
+on a machine with an NVIDIA GPU. No other run fills in a session that was missed. To run it by hand for a session of
+the past, start after `trading-day`, because DNSE has a calendar only for today. Running a session again replaces its
+answers.
+
+```sh
+argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/explain \
+  --entrypoint explain-session -p session=2026-12-28 --watch
+```
+
 ### The secrets of the pipelines
 
 The pipelines need five secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json`
@@ -335,8 +356,8 @@ if not grafana.exists():
 )
 ```
 
-A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` and
-`news.yaml` have the one of the commit, `weekly.yaml` the one that ends in `-training`, and the page of Evidently
+A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml`,
+`news.yaml` and `explain.yaml` have the one of the commit, `weekly.yaml` the one that ends in `-training`, and the page of Evidently
 (`reports.yaml`, and `draw-drift` in `daily.yaml`) the one that ends in `-reports`. Their digests are in the summary of the CI run
 on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). The
 server in `apps/serving/`, `storage.yaml` and `api.yaml`, and the runtime and jobs in `apps/model/`, use the
@@ -467,7 +488,7 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | Alert | Fires after | What to do |
 |---|---|---|
 | `VaultSealed` | 5 minutes | The service that opens it did not. Run `./bootstrap/up.sh` |
-| `PipelineFailed` | At once, until a later run succeeds. Not for `news` | Read the log of the red step on <http://workflows.localhost> |
+| `PipelineFailed` | At once, until a later run succeeds. Not for `news`. Critical, but only a warning for `explain` | Read the log of the red step on <http://workflows.localhost> |
 | `NewsNotCollected` | 24 hours in which the cluster was up, with or without breaks, and no run of `news` succeeded | Read the log of the last run on <http://workflows.localhost> |
 | `PipelineDidNotRun` | After the last moment at which it could still start, until the next run | `daily`: nothing, the next run fills the gap. `weekly`: start it by hand, or wait a week |
 | `DatabaseBackupStopped` | 10 minutes | Read `kubectl -n mlflow logs mlflow-db-1 -c plugin-barman-cloud` |
@@ -492,6 +513,7 @@ The chart adds more than a hundred alerts for Kubernetes and the machine, each w
   `platform/monitoring/tests/platform.yaml`. CI runs the tests.
 - **Compare two versions of the model:** <http://grafana.localhost/d/canary>. See
   [Serving](#try-a-version-on-a-part-of-the-calls).
+- **See why a stock moved:** <http://grafana.localhost/d/moves>. See [The explanations](#the-explanations).
 - **Add a dashboard:** build it in Grafana, export it as JSON to `platform/monitoring/dashboards/`. What is
   only saved in Grafana is lost when it restarts.
 - **Read the metrics of a new component:** add a PodMonitor or ServiceMonitor in
@@ -553,6 +575,7 @@ kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdic
 | `bootstrap/up.sh`, `bootstrap/kind.yaml` | Creates the cluster and hands it over to Argo CD |
 | `bootstrap/vault-unseal.sh` | Opens Vault after every restart, as a service of your Linux user |
 | `bootstrap/vault.sh` | Opens Vault, sets it up and loads missing secrets. `up.sh` runs it; `vault-configure.sh` is its part inside the pod |
+| `bootstrap/ollama.sh` | Creates the container of the language model for `explain` and pulls its models. `up.sh` runs it when there is an NVIDIA GPU |
 | `bootstrap/root.yaml` | The one Application applied by hand. It installs the others |
 | `bootstrap/applications/` | One Application per component, with its sync wave |
 | `platform/<component>/` | What that Application installs: a Helm chart with its values, or plain manifests |

@@ -33,6 +33,42 @@
       "tags": []
     },
     {
+      "title": "Model",
+      "type": "link",
+      "url": "/d/model",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Data",
+      "type": "link",
+      "url": "/d/data",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Moves",
+      "type": "link",
+      "url": "/d/moves",
+      "icon": "dashboard",
+      "tooltip": "",
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
       "title": "Version in Git",
       "type": "link",
       "url": "https://github.com/Hoangvu75/stock-prediction-gitops/blob/main/apps/model/environments/prod.yaml",
