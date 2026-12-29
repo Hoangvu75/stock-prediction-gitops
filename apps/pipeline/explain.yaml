@@ -43,7 +43,7 @@ spec:
     - name: trading-day
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:ca1fbccc6c22f5ba3b12d9a786883a525047ad2d@sha256:6b085d7ac42a5bf2c0e421c3cf68bc768dc813a4d7f734f9991ce9d603a1d028
+        image: &image ghcr.io/hoangvu75/stock-prediction:f50bc9b04847d600cdc1fc8e32bb00bdb780b3af@sha256:7c85e25b19f592135a901f323a561522c30f60bef48f9dbc7f399ccac22131bc
         # Without it, Argo asks the registry for the entrypoint of the image
         command: [stock-prediction]
         # Nothing here needs the next session. The file only keeps the command the same as in daily
