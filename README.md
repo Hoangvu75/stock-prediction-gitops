@@ -220,6 +220,16 @@ the champion. See [Serving](#serving) for what happens after the merge. To run `
 argo --context kind-stock-prediction -n pipeline submit --from workflowtemplate/weekly --watch
 ```
 
+### The news
+
+`news` runs at minute 20 of every hour while the cluster is up:
+
+| Step | Does | Fails when |
+|---|---|---|
+| `save-news` | Adds the new items of public RSS feeds to `stock-prediction-daily/news/` in R2, one file per day. No feature uses them yet | The feeds do not answer, or R2 refuses the token. The next run makes up for it |
+
+### The secrets of the pipelines
+
 The pipelines need five secrets, see [Secrets](#secrets). `~/.config/stock-prediction/vault/pipeline/dnse.json`
 holds the key for the prices:
 
@@ -325,9 +335,9 @@ if not grafana.exists():
 )
 ```
 
-A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` has the
-one of the commit, `weekly.yaml` the one that ends in `-training`, and the page of Evidently (`reports.yaml`, and
-`draw-drift` in `daily.yaml`) the one that ends in `-reports`. Their digests are in the summary of the CI run
+A new version of the code reaches the pipelines by changing the images in `apps/pipeline/`: `daily.yaml` and
+`news.yaml` have the one of the commit, `weekly.yaml` the one that ends in `-training`, and the page of Evidently
+(`reports.yaml`, and `draw-drift` in `daily.yaml`) the one that ends in `-reports`. Their digests are in the summary of the CI run
 on `main` of [stock-prediction](https://github.com/Hoangvu75/stock-prediction/actions/workflows/ci.yaml). The
 server in `apps/serving/`, `storage.yaml` and `api.yaml`, and the runtime and jobs in `apps/model/`, use the
 image of `daily.yaml`. Use the same commit everywhere: a model has to predict with the features it was
@@ -457,7 +467,8 @@ Alerts are not sent anywhere, so look at the page once in a while. To get messag
 | Alert | Fires after | What to do |
 |---|---|---|
 | `VaultSealed` | 5 minutes | The service that opens it did not. Run `./bootstrap/up.sh` |
-| `PipelineFailed` | At once, until a later run succeeds | Read the log of the red step on <http://workflows.localhost> |
+| `PipelineFailed` | At once, until a later run succeeds. Not for `news` | Read the log of the red step on <http://workflows.localhost> |
+| `NewsNotCollected` | 24 hours in which the cluster was up, with or without breaks, and no run of `news` succeeded | Read the log of the last run on <http://workflows.localhost> |
 | `PipelineDidNotRun` | After the last moment at which it could still start, until the next run | `daily`: nothing, the next run fills the gap. `weekly`: start it by hand, or wait a week |
 | `DatabaseBackupStopped` | 10 minutes | Read `kubectl -n mlflow logs mlflow-db-1 -c plugin-barman-cloud` |
 | `DatabaseBackupTooOld` | 30 hours without a full backup | See [Backup](#backup) |

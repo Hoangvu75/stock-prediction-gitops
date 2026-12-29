@@ -68,15 +68,33 @@ groups:
             sessions that were missed. Start weekly by hand if a new model should not wait for a week.
           runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
       - alert: PipelineFailed
-        # Until a later run of the whole pipeline succeeds
+        # Until a later run of the whole pipeline succeeds. Not for news, which runs again within the hour.
         expr: >-
-          max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", phase=~"Failed|Error"})
+          max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", template!="news", phase=~"Failed|Error"})
           > (max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly", phase="Succeeded"})
           or max by (namespace, template) (workflow_finished_timestamp_seconds{entrypoint=~"|daily|weekly"}) * 0)
         labels: {severity: critical}
         annotations:
           summary: The last run of the pipeline {{ $labels.template }} failed
           description: Open http://workflows.localhost/workflows/{{ $labels.namespace }} and read the log of the red step.
+          runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
+      - alert: NewsNotCollected
+        # Counts the moments, one every 15 minutes, at which the cluster was up after the last success: 24 hours of
+        # them, with or without breaks. The schedule has a metric whenever the cluster is up. `@ end()` is now, not
+        # the moment that is counted.
+        expr: >-
+          count_over_time((
+            max by (namespace, template) (cronworkflow_created_timestamp_seconds{template="news"})
+            unless
+            max by (namespace, template) (max_over_time(workflow_finished_timestamp_seconds{template="news", phase="Succeeded"}[7d] @ end())) >= time()
+          )[7d:15m]) >= 24 * 4
+        labels: {severity: warning}
+        annotations:
+          summary: No news were collected for 24 hours in which the cluster was up
+          description: >-
+            A feed holds only the last day or two, so older news are lost. Open
+            http://workflows.localhost/workflows/{{ $labels.namespace }} and read the log of the last run of news. If there is
+            none, Argo Workflows does not start it.
           runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
 
   - name: gitops

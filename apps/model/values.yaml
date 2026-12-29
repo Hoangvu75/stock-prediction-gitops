@@ -1,5 +1,5 @@
 # The same commit as in apps/pipeline and apps/serving
-image: ghcr.io/hoangvu75/stock-prediction:79406f57172b13521f6fb832aedcb92478937bfe@sha256:173b8672c225d578d8968ad744f8f76d81f59dd591208608ba9a80ca4ac9d645
+image: ghcr.io/hoangvu75/stock-prediction:ca1fbccc6c22f5ba3b12d9a786883a525047ad2d@sha256:6b085d7ac42a5bf2c0e421c3cf68bc768dc813a4d7f734f9991ce9d603a1d028
 model: vn30-return-5d
 # Pods of `version`. The canary has one.
 replicas: {min: 1, max: 1}

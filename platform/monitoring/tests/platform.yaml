@@ -73,6 +73,9 @@ tests:
         values: 1000x60
       - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="busy", workflow="now", phase="Running"}'
         values: 0x60
+      # Runs again within the hour, so it has an alert of its own
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="news", workflow="hourly", phase="Failed"}'
+        values: 1000x60
     promql_expr_test:
       - expr: ALERTS{alertname="PipelineFailed", alertstate="firing"}
         eval_time: 5m
@@ -84,6 +87,53 @@ tests:
           - {labels: 'ALERTS{alertname="PipelineFailed", alertstate="firing", namespace="pipeline", severity="critical", template="daily"}', value: 1}
       - expr: ALERTS{alertname="PipelineFailed", alertstate="firing", template=~"daily|busy"}
         eval_time: 50m
+
+  - name: News that fail for more than a day, then are collected again
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      - series: 'cronworkflow_created_timestamp_seconds{namespace="pipeline", template="news"}'
+        values: 0x600
+      # Succeeds at 1:00. Its workflow is deleted a day later
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="news", workflow="first", phase="Succeeded"}'
+        values: _x15 3600x359
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="news", workflow="second", phase="Failed"}'
+        values: _x30 7200x570
+      # Succeeds at 30:00
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="news", workflow="last", phase="Succeeded"}'
+        values: _x450 108000x150
+    alert_rule_test:
+      - {eval_time: 24h, alertname: NewsNotCollected} # 23 hours after the success
+      - eval_time: 26h
+        alertname: NewsNotCollected
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: pipeline, template: news}
+            exp_annotations:
+              summary: No news were collected for 24 hours in which the cluster was up
+              description: >-
+                A feed holds only the last day or two, so older news are lost. Open
+                http://workflows.localhost/workflows/pipeline and read the log of the last run of news. If there is
+                none, Argo Workflows does not start it.
+              runbook_url: https://github.com/Hoangvu75/stock-prediction-gitops#pipelines
+      - {eval_time: 31h, alertname: NewsNotCollected}
+
+  # Both succeed at 1:00 on the first day and never again.
+  - name: News on a machine that is on for 8 hours a day, and on one that was off for three days
+    interval: 4m # longer gaps count as missing data
+    input_series:
+      - series: 'cronworkflow_created_timestamp_seconds{namespace="pipeline", template="news"}'
+        values: 0x119 _x240 0x119 _x240 0x119 _x240 0x119
+      - series: 'workflow_finished_timestamp_seconds{namespace="pipeline", template="news", workflow="first", phase="Succeeded"}'
+        values: _x15 3600x104
+      - series: 'cronworkflow_created_timestamp_seconds{namespace="other", template="news"}'
+        values: 0x29 _x1050 0x119
+      - series: 'workflow_finished_timestamp_seconds{namespace="other", template="news", workflow="first", phase="Succeeded"}'
+        values: _x15 3600x14
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="NewsNotCollected"}', eval_time: 55h} # up for 22 hours since
+      - expr: ALERTS{alertname="NewsNotCollected", alertstate="firing"}
+        eval_time: 75h # up for 26 hours since
+        exp_samples:
+          - {labels: 'ALERTS{alertname="NewsNotCollected", alertstate="firing", namespace="pipeline", severity="warning", template="news"}', value: 1}
 
   # Time 0 is a Thursday, 0:00 UTC. daily is due from Monday to Friday at 12:00 and may be late until 16:30,
   # weekly on Saturday at 2:00 and until Sunday 14:00.
