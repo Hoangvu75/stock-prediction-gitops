@@ -1,0 +1,58 @@
+# The news of public RSS feeds, to explain later why a stock moved. A feed holds only the last day or two and the
+# machine is often off, so it runs every hour. A run adds only what is new, so the next one makes up for one that fails.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: news
+  namespace: pipeline
+spec:
+  entrypoint: save-news
+  serviceAccountName: pipeline
+  automountServiceAccountToken: false
+  executor: {serviceAccountName: executor}
+  activeDeadlineSeconds: 600
+  # 24 runs a day. Completion is every other end than success, also an error of Argo itself
+  ttlStrategy: {secondsAfterSuccess: 86400, secondsAfterCompletion: 259200}
+  # The pods of a failed run stay as long as the run, for their logs
+  podGC: {strategy: OnPodSuccess}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  volumes:
+    - {name: tmp, emptyDir: {}}
+  templates:
+    - name: save-news
+      retryStrategy: {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
+      container:
+        image: ghcr.io/hoangvu75/stock-prediction:ca1fbccc6c22f5ba3b12d9a786883a525047ad2d@sha256:6b085d7ac42a5bf2c0e421c3cf68bc768dc813a4d7f734f9991ce9d603a1d028
+        # Without it, Argo asks the registry for the entrypoint of the image
+        command: [stock-prediction]
+        args: [save-news, --to, "s3://stock-prediction-daily/news"]
+        envFrom:
+          - secretRef: {name: r2}
+        volumeMounts:
+          - {name: tmp, mountPath: /tmp}
+        resources:
+          requests: {cpu: 200m, memory: 512Mi}
+          limits: {memory: 1Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: news
+  namespace: pipeline
+spec:
+  schedules: ["20 * * * *"] # not together with daily and weekly, which start on the hour
+  timezone: Asia/Ho_Chi_Minh
+  startingDeadlineSeconds: 1800
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  workflowSpec:
+    workflowTemplateRef: {name: news}
