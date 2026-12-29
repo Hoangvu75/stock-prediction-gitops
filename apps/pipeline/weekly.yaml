@@ -29,12 +29,6 @@ spec:
   volumeClaimGC: {strategy: OnWorkflowCompletion}
   volumes:
     - {name: tmp, emptyDir: {}}
-    - name: github
-      projected:
-        defaultMode: 0440
-        sources:
-          - secret: {name: github, items: [{key: deploy_key, path: deploy_key}]}
-          - configMap: {name: github-known-hosts}
   templates:
     - name: weekly
       steps:
@@ -58,7 +52,7 @@ spec:
     - name: checkout
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:b77a5f6f62855b8e2d7c0300d7bbebcf0dfc1a9e-training@sha256:ceed8f1c6fcc7c08eaa6b18a7ab618ad16cdb1aae5e673e4be0f14f88b9f0add
+        image: &image ghcr.io/hoangvu75/stock-prediction:79406f57172b13521f6fb832aedcb92478937bfe-training@sha256:72f1dbea29671dfd43f3533c89aafea646ed9f3dd2acc9341dacc9dfa217c033
         command: [sh, -euxc]
         # The commit that the image was built from
         args:
@@ -110,7 +104,8 @@ spec:
         resources: *resources
         securityContext: *securityContext
 
-    # The data goes to R2, its hashes into a Git commit with a tag of its own
+    # The data goes to R2, its hashes into a Git commit with a tag of its own. The GitHub App gives it a token
+    # that lives one hour and may push to this one repository, but not to its main.
     - name: snapshot
       retryStrategy: *network
       outputs:
@@ -121,15 +116,11 @@ spec:
         workingDir: *repo
         env:
           - *dvcCache
-          - {name: GIT_PUSH_URL, value: "git@github.com:Hoangvu75/stock-prediction.git"}
-          - name: GIT_SSH_COMMAND
-            value: ssh -i /github/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/github/known_hosts
+          - {name: GIT_PUSH_URL, value: "https://github.com/Hoangvu75/stock-prediction.git"}
         envFrom:
           - secretRef: {name: r2}
-        volumeMounts:
-          - {name: work, mountPath: /work}
-          - {name: tmp, mountPath: /tmp}
-          - {name: github, mountPath: /github, readOnly: true}
+          - secretRef: {name: github-app}
+        volumeMounts: *volumeMounts
         resources: *resources
         securityContext: *securityContext
 
@@ -185,16 +176,6 @@ spec:
         volumeMounts: *volumeMounts
         resources: *resources
         securityContext: *securityContext
----
-# From https://api.github.com/meta
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: github-known-hosts
-  namespace: pipeline
-data:
-  known_hosts: |
-    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: CronWorkflow

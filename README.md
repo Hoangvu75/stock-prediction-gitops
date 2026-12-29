@@ -175,6 +175,7 @@ until 23:30. That does not work before the first run on schedule, nor right afte
 | `materialize-backfill` | Copies those to the online store | As for `materialize` |
 | `score` | Compares the predictions of 5 sessions ago and earlier with the real prices, for <http://grafana.localhost/d/model> | The database or MLflow does not answer |
 | `save-answers` | Copies what the prediction API answered from the database to `stock-prediction-daily/prediction-log/` in R2, one file per day | The database does not answer, or R2 refuses the token |
+| `save-foreign` | Copies what foreign investors bought and sold from DNSE to `stock-prediction-daily/foreign/` in R2, one file per session, also the sessions missed so far. No feature uses it yet | DNSE does not answer or has too few symbols, or R2 refuses the token |
 | `check-answers` | Computes every new answer again from the features in R2. A difference shows on the same page and does not fail the step | R2 refuses the token, or the database or MLflow does not answer |
 | `check-drift` | Compares the features of each session with the data that its version learned from, which `train` keeps in MLflow. An unusual feature shows on the same page and does not fail the step | R2 refuses the token, the database or MLflow does not answer, or the run of the version has no `reference.parquet` (versions before 9 got theirs by hand) |
 | `draw-drift` | Draws the same comparison with [Evidently](https://www.evidentlyai.com/), one report per session on <http://evidently.localhost> | The page does not answer |
@@ -207,7 +208,7 @@ API still answers for the session before.
 | `checkout` | Fetches the code that the image was built from | GitHub does not answer |
 | `ingest` | Downloads the prices | DNSE does not answer |
 | `prepare` | `dvc repro`: checks the prices, computes the features, scores the models | A rule is broken. The log names the symbol and the day |
-| `snapshot` | Copies the data to the R2 bucket `stock-prediction-dvc`, and pushes a Git tag such as `data-20261225-5b86ad6` that says which data it was | R2 refuses the token, or GitHub the key |
+| `snapshot` | Copies the data to the R2 bucket `stock-prediction-dvc`, and pushes a Git tag such as `data-20261225-5b86ad6` that says which data it was | R2 refuses the token, or the GitHub App is not installed on stock-prediction |
 | `train` | Trains a model on it and registers a new version in MLflow | MLflow does not answer |
 | `gate` | Checks the new version | The version is not good enough. The champion stays, so nothing is urgent |
 | `propose` | Opens a pull request here that deploys the new version to staging and prod, and closes the one of an older version | GitHub does not answer, or refuses the key of the App |
@@ -237,28 +238,15 @@ buckets `stock-prediction-daily` and `stock-prediction-dvc` only:
 }
 ```
 
-`~/.config/stock-prediction/vault/pipeline/github.json` holds an SSH key that may push to the repository
-stock-prediction, and to no other. This makes a new one:
-
-```sh
-(
-umask 077; cd "$(mktemp -d)"
-ssh-keygen -q -t ed25519 -N '' -C 'weekly pipeline' -f key
-gh repo deploy-key add key.pub --repo Hoangvu75/stock-prediction --title 'weekly pipeline' --allow-write
-python3 -c 'import json; print(json.dumps({"deploy_key": open("key").read()}))' \
-  >~/.config/stock-prediction/vault/pipeline/github.json
-rm key key.pub
-)
-```
-
 `~/.config/stock-prediction/vault/pipeline/github-app.json` holds the key of the GitHub App that opens the pull
-requests. An App rather than a token of a person: it sees this repository only, its pull requests carry its own name,
-and it cannot approve them as that person. To make one:
+requests here and pushes the tags of the data to stock-prediction. An App rather than a token of a person: it sees
+these two repositories only, its pull requests carry its own name, and it cannot approve them as that person. Each
+step gets a token that lives one hour and is for one of the two. To make one:
 
 1. Open [this form](https://github.com/settings/apps/new?name=my-model-pipeline&url=https%3A%2F%2Fgithub.com%2FHoangvu75%2Fstock-prediction-gitops&webhook_active=false&public=false&contents=write&pull_requests=write),
    which is filled in already, choose a name that nobody has, and press **Create GitHub App**.
 2. Note the **App ID** and press **Generate a private key**. The browser downloads a `.pem` file.
-3. Press **Install App** and choose **Only select repositories**: this one.
+3. Press **Install App** and choose **Only select repositories**: this one and stock-prediction.
 4. Store the key, and delete the download:
 
 ```sh
@@ -267,9 +255,9 @@ and it cannot approve them as that person. To make one:
   >~/.config/stock-prediction/vault/pipeline/github-app.json) && rm <file>.private-key.pem
 ```
 
-The App may write to this repository, so a rule keeps it away from `main`, which is what Argo CD deploys: changes
-come only through a pull request with an approval, and nobody can approve their own. Admins of the repository are
-exempt. This creates the rule:
+The App may write to both, so a rule keeps it away from `main`: changes come only through a pull request with an
+approval, and nobody can approve their own. Admins of the repository are exempt. This creates the rule here, and
+with the other name in stock-prediction:
 
 ```sh
 gh api repos/Hoangvu75/stock-prediction-gitops/rulesets --input - <<'EOF'
