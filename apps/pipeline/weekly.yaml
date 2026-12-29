@@ -52,7 +52,7 @@ spec:
     - name: checkout
       retryStrategy: &network {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: &image ghcr.io/hoangvu75/stock-prediction:f41fc403b0c79b20396f4131ab90d3247ab7a3fa-training@sha256:536ba495c1f105726c50021daf3c5da8daeef4568a0fbcf9d7c356008b898696
+        image: &image ghcr.io/hoangvu75/stock-prediction:79406f57172b13521f6fb832aedcb92478937bfe-training@sha256:72f1dbea29671dfd43f3533c89aafea646ed9f3dd2acc9341dacc9dfa217c033
         command: [sh, -euxc]
         # The commit that the image was built from
         args:
