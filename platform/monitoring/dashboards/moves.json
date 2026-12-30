@@ -92,6 +92,60 @@
   },
   "panels": [
     {
+      "id": 7,
+      "type": "stat",
+      "title": "Market",
+      "description": "The median: half of the stocks of VN30 moved less than this in this session. A stock far from it needs a reason of its own.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "online-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "online-store"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT max(median) FROM explanations WHERE session = ${session:sqlstring} AND place = 0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "none yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
       "id": 1,
       "type": "stat",
       "title": "Stocks asked",
@@ -101,9 +155,9 @@
         "uid": "online-store"
       },
       "gridPos": {
-        "x": 0,
+        "x": 5,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "targets": [
@@ -155,9 +209,9 @@
         "uid": "online-store"
       },
       "gridPos": {
-        "x": 6,
+        "x": 10,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "targets": [
@@ -209,9 +263,9 @@
         "uid": "online-store"
       },
       "gridPos": {
-        "x": 12,
+        "x": 15,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "targets": [
@@ -263,9 +317,9 @@
         "uid": "online-store"
       },
       "gridPos": {
-        "x": 18,
+        "x": 20,
         "y": 0,
-        "w": 6,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -311,7 +365,7 @@
       "id": 5,
       "type": "table",
       "title": "Why did it move?",
-      "description": "One row per reason, the largest move first. Market is the median move of all stocks that session. The quote is from the article; Trace shows what the model was asked and what it answered.",
+      "description": "One row per reason, the largest move first. The quote is from the article; Trace shows what the model was asked and what it answered.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "online-store"
@@ -332,7 +386,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "-- Place 0 is the row of the stock, 1 and 2 are its reasons. url, experiment_id and trace_id are only for the links\nSELECT s.symbol AS \"Stock\", s.move AS \"Move\", s.median AS \"Market\",\n  CASE WHEN r.place IS NULL THEN 'no news explains it' ELSE r.quote END AS \"Quote\",\n  r.title AS \"Article\", r.site AS \"Site\", r.published_at AS \"Published\",\n  CASE WHEN s.trace_id <> '' THEN 'open' END AS \"Trace\",\n  r.url AS url, s.experiment_id::text AS experiment_id, s.trace_id AS trace_id\nFROM explanations s\nLEFT JOIN explanations r ON r.session = s.session AND r.symbol = s.symbol AND r.place > 0\nWHERE s.session = ${session:sqlstring} AND s.place = 0\nORDER BY abs(s.move) DESC, s.symbol, r.place"
+          "rawSql": "-- Place 0 is the row of the stock, 1 and 2 are its reasons. url, experiment_id and trace_id are only for the links\nSELECT s.symbol AS \"Stock\", s.move AS \"Move\",\n  CASE WHEN r.place IS NULL THEN 'no news explains it' ELSE r.quote END AS \"Quote\",\n  r.title AS \"Article\", r.site AS \"Site\", r.published_at AS \"Published\",\n  CASE WHEN s.trace_id <> '' THEN 'open' END AS \"Trace\",\n  r.url AS url, s.experiment_id::text AS experiment_id, s.trace_id AS trace_id\nFROM explanations s\nLEFT JOIN explanations r ON r.session = s.session AND r.symbol = s.symbol AND r.place > 0\nWHERE s.session = ${session:sqlstring} AND s.place = 0\nORDER BY abs(s.move) DESC, s.symbol, r.place"
         }
       ],
       "fieldConfig": {
@@ -402,26 +456,6 @@
                     }
                   ]
                 }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Market"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "decimals",
-                "value": 1
-              },
-              {
-                "id": "custom.width",
-                "value": 90
               }
             ]
           },
