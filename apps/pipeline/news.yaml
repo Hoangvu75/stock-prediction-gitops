@@ -26,7 +26,7 @@ spec:
     - name: save-news
       retryStrategy: {limit: 4, retryPolicy: Always, backoff: {duration: 30s, factor: 2}}
       container:
-        image: ghcr.io/hoangvu75/stock-prediction:f50bc9b04847d600cdc1fc8e32bb00bdb780b3af@sha256:7c85e25b19f592135a901f323a561522c30f60bef48f9dbc7f399ccac22131bc
+        image: ghcr.io/hoangvu75/stock-prediction:a3a282b99414222faa9d04ea10b970f0e63bd672@sha256:37112591250278772d7077fdda63d3fbb2624eba5be3ad2d171e1238078e756b
         # Without it, Argo asks the registry for the entrypoint of the image
         command: [stock-prediction]
         args: [save-news, --to, "s3://stock-prediction-daily/news"]
