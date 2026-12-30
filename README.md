@@ -4,9 +4,10 @@ Desired state of the Kubernetes cluster that runs
 [stock-prediction](https://github.com/Hoangvu75/stock-prediction). Argo CD syncs this repository;
 nobody applies manifests by hand.
 
-> **Status:** Phase 4 of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
-> (Vietnamese) is in progress. The cluster has a network, a Gateway, Argo CD, Vault, PostgreSQL with a backup,
-> MLflow, monitoring, Argo Workflows with a daily and a weekly pipeline, and KServe.
+> **Status:** all phases of the [plan](https://github.com/Hoangvu75/stock-prediction/blob/main/docs/PLAN.md)
+> (Vietnamese) are done. 19 Argo CD applications run the platform (Cilium, Vault, PostgreSQL, MLflow, monitoring,
+> Kyverno, Argo Workflows, KServe), four scheduled pipelines, the model in staging and production, and the API.
+> The [introduction](https://github.com/Hoangvu75/stock-prediction#architecture) shows how they fit together.
 
 ## Create the cluster
 
